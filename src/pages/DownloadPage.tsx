@@ -4,7 +4,7 @@ import AppHeader from '@/components/layout/AppHeader';
 import Container from '@/components/layout/Container';
 import ProgressBar from '@/components/common/ProgressBar';
 import TouchButton from '@/components/common/TouchButton';
-import { BrandMark } from '@/components/layout/BrandLogo';
+import BrandLogo from '@/components/layout/BrandLogo';
 import { useSessionJob } from '@/hooks/useSessionJob';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { useSessionStore } from '@/store/session';
@@ -68,7 +68,7 @@ export default function DownloadPage() {
       <AppHeader />
       <main className="flex-1 min-h-0 flex">
         <Container className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center gap-6 py-6">
-          <BrandMark size={72} />
+          <BrandLogo variant="stacked" className="w-[180px]" />
           <h1 className="text-[28px] font-bold">
             {done ? '설계도가 완성됐어요' : '설계도를 만들고 있어요'}
           </h1>

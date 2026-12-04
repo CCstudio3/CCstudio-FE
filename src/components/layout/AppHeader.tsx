@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ROUTES } from '@/paths';
-import { BrandMark, BrandWordmark } from './BrandLogo';
+import BrandLogo from './BrandLogo';
 import Container from './Container';
 import { useSessionStore } from '@/store/session';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
@@ -19,7 +19,7 @@ export default function AppHeader({ title, right }: AppHeaderProps) {
   const { pending, run } = useAsyncAction();
   return (
     <header className="shrink-0 border-b border-line">
-      <Container size="wide" className="h-16 flex items-center justify-between">
+      <Container size="wide" className="h-[72px] flex items-center justify-between">
         <div className="flex items-center gap-3">
           <Link
             to={ROUTES.programSelect}
@@ -40,10 +40,9 @@ export default function AppHeader({ title, right }: AppHeaderProps) {
                 navigate(ROUTES.programSelect);
               });
             }}
-            className="flex items-center gap-2.5 h-11 px-2 -mx-2 rounded-xl active:bg-brand-soft"
+            className="flex items-center h-14 px-2 -mx-2 rounded-xl active:bg-brand-soft"
           >
-            <BrandMark size={34} />
-            <BrandWordmark />
+            <BrandLogo className="h-11 w-[213px] sm:h-12 sm:w-[232px]" />
           </Link>
           {title && (
             <>
