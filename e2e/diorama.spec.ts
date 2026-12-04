@@ -21,6 +21,12 @@ test('complete mock workflow, navigation persistence, layers and authenticated d
     ),
   });
   await expect(page.getByRole('img', { name: '업로드한 사진' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /임시 최종본 만들기/ })).toBeEnabled();
+  await page.evaluate(() => {
+    localStorage.removeItem('ccstudio.reference');
+  });
+  await page.reload();
+  await expect(page.getByRole('img', { name: '업로드한 사진' })).toBeVisible();
   await page.getByLabel('꾸미기', { exact: true }).fill('바다 & 모래 <야자수>');
   await page.getByRole('link', { name: '처음 화면' }).click();
   await page.getByRole('button', { name: /종이 디오라마/ }).click();
