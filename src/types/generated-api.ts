@@ -779,6 +779,11 @@ export interface components {
             key: string;
             /** Title */
             title: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
             /** Price */
             price: number;
             /** Available */
@@ -832,6 +837,7 @@ export interface components {
             quotas: components["schemas"]["Quotas"];
             acknowledged: components["schemas"]["Acknowledged"];
             input: components["schemas"]["DioramaInputSchema"];
+            referenceAsset?: components["schemas"]["AssetUploadResponse"] | null;
             /** Drafts */
             drafts: components["schemas"]["DraftItem"][];
             /** Blueprints */
