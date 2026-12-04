@@ -18,13 +18,8 @@ export function useAsyncAction() {
       if (error instanceof ApiError && error.code === 'SESSION_NOT_FOUND') {
         try {
           await useSessionStore.getState().refresh();
-        } catch (refreshError) {
-          if (refreshError instanceof ApiError && refreshError.code === 'SESSION_NOT_FOUND') {
-            useSessionStore.setState({
-              snapshot: null,
-              bootError: '세션이 만료되었어요. 다시 시작해주세요.',
-            });
-          }
+        } catch {
+          /* refresh가 실제 세션 만료를 확인하면 재시작 화면을 표시한다. */
         }
       }
       if (

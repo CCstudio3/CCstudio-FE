@@ -8,6 +8,7 @@ import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { useSessionStore } from '@/store/session';
 import { ApiError, setSessionId } from '@/api/client';
 import * as sessions from '@/api/sessions';
+import { getJob } from '@/api/jobs';
 import type { SessionSnapshot } from '@/types/api';
 
 vi.mock('@/api/sessions', () => ({
@@ -15,6 +16,7 @@ vi.mock('@/api/sessions', () => ({
   createSession: vi.fn(),
   saveDioramaInput: vi.fn(),
 }));
+vi.mock('@/api/jobs', () => ({ getJob: vi.fn() }));
 const snapshot: SessionSnapshot = {
   sessionId: 'layout-session',
   program: null,
@@ -116,4 +118,44 @@ it('offers session restart only after the session itself is confirmed missing', 
   });
   expect(useSessionStore.getState().snapshot).toBeNull();
   expect(useSessionStore.getState().bootError).toContain('만료');
+});
+
+it('recovers from session expiry during job polling without reloading the browser', async () => {
+  useSessionStore.setState({ snapshot: { ...snapshot, activeJobId: 'old-job' } });
+  vi.mocked(getJob).mockRejectedValue(new ApiError('SESSION_NOT_FOUND', 'expired', 404));
+  vi.mocked(sessions.getSession)
+    .mockRejectedValueOnce(new ApiError('SESSION_NOT_FOUND', 'expired', 404))
+    .mockRejectedValueOnce(new ApiError('SESSION_NOT_FOUND', 'expired', 404))
+    .mockResolvedValue({ ...snapshot, sessionId: 'fresh-session' });
+  vi.mocked(sessions.createSession).mockResolvedValue({
+    sessionId: 'fresh-session',
+    expiresAt: '2026-12-04T23:59:59',
+    quotas: snapshot.quotas,
+    acknowledged: snapshot.acknowledged,
+  });
+  const router = createMemoryRouter([
+    { element: <AppLayout />, children: [{ path: '/', element: <p>session loaded</p> }] },
+  ]);
+  render(<RouterProvider router={router} />);
+  expect(await screen.findByRole('alert')).toHaveProperty(
+    'textContent',
+    '세션이 만료되었어요. 다시 시작해주세요.',
+  );
+  fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+  expect(await screen.findByText('session loaded')).toBeTruthy();
+  expect(useSessionStore.getState().snapshot?.sessionId).toBe('fresh-session');
+});
+
+it('keeps a valid session when only its polled job is missing', async () => {
+  useSessionStore.setState({ snapshot: { ...snapshot, activeJobId: 'missing-job' } });
+  vi.mocked(getJob).mockRejectedValue(new ApiError('SESSION_NOT_FOUND', 'job missing', 404));
+  const router = createMemoryRouter([
+    { element: <AppLayout />, children: [{ path: '/', element: <p>session loaded</p> }] },
+  ]);
+  render(<RouterProvider router={router} />);
+  await act(async () => {});
+  expect(screen.getByText('session loaded')).toBeTruthy();
+  expect(useSessionStore.getState().snapshot?.sessionId).toBe(snapshot.sessionId);
+  expect(useSessionStore.getState().snapshot?.activeJobId).toBeNull();
+  expect(useSessionStore.getState().bootError).toBeNull();
 });
