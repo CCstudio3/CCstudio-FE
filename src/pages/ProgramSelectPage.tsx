@@ -43,20 +43,34 @@ export default function ProgramSelectPage() {
     };
   }, [reload]);
 
+  const goToCurrentStage = () => {
+    const state = useSessionStore.getState().snapshot;
+    navigate(
+      state?.state === 'done' || state?.state === 'finalizing'
+        ? ROUTES.download
+        : state?.state === 'blueprinting'
+          ? ROUTES.blueprint
+          : ROUTES.main,
+    );
+  };
+
   const pick = async (program: Program) => {
     try {
       await selectProgram(program.key);
-      const state = useSessionStore.getState().snapshot;
-      navigate(
-        state?.state === 'done' || state?.state === 'finalizing'
-          ? ROUTES.download
-          : state?.state === 'blueprinting'
-            ? ROUTES.blueprint
-            : ROUTES.main,
-      );
+      goToCurrentStage();
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'PROGRAM_NOT_AVAILABLE') setNotReady(true);
-      else throw error;
+      if (!(error instanceof ApiError)) throw error;
+      if (error.code === 'PROGRAM_NOT_AVAILABLE') {
+        setNotReady(true);
+        return;
+      }
+      // 설계도를 확정한 뒤에는 프로그램을 다시 고를 수 없다. 하던 단계로 돌려보낸다.
+      if (error.code === 'SESSION_LOCKED') {
+        await useSessionStore.getState().refresh();
+        goToCurrentStage();
+        return;
+      }
+      throw error;
     }
   };
 
