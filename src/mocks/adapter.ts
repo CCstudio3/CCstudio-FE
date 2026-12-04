@@ -1,0 +1,434 @@
+import {
+  AxiosError,
+  type AxiosAdapter,
+  type AxiosResponse,
+  type InternalAxiosRequestConfig,
+} from 'axios';
+import type { ErrorCode } from '@/types/errorCodes';
+import type { BlueprintCreateRequest, DioramaInput, DraftCreateRequest } from '@/types/api';
+import {
+  ART_STYLES,
+  NOTICES,
+  PROGRAMS,
+  createJob,
+  createSessionRecord,
+  db,
+  nextId,
+  persistDb,
+  publicJob,
+  tickJob,
+  type MockSession,
+} from './db';
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+function respond(config: InternalAxiosRequestConfig, status: number, data: unknown): AxiosResponse {
+  return {
+    data: data instanceof Blob ? data : structuredClone(data),
+    status,
+    statusText: 'OK',
+    headers: {},
+    config,
+    request: null,
+  };
+}
+class MockFail extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    readonly status: number,
+    message = '',
+  ) {
+    super(message);
+  }
+}
+const body = <T>(c: InternalAxiosRequestConfig): T =>
+  (typeof c.data === 'string' ? JSON.parse(c.data) : (c.data ?? {})) as T;
+const session = (id: string) => {
+  const s = db.sessions[id];
+  if (!s || Date.parse(s.expiresAt) < Date.now()) throw new MockFail('SESSION_NOT_FOUND', 404);
+  return s;
+};
+function editable(s: MockSession) {
+  if (s.state === 'done' || s.state === 'finalizing') throw new MockFail('SESSION_LOCKED', 409);
+}
+function idle(s: MockSession) {
+  editable(s);
+  if (s.activeJobId) throw new MockFail('JOB_IN_PROGRESS', 409);
+}
+function snapshot(s: MockSession) {
+  return {
+    ...s,
+    blueprints: s.blueprints.map(({ blueprintId, no, previewUrl, sheetCount }) => ({
+      blueprintId,
+      no,
+      previewUrl,
+      sheetCount,
+    })),
+  };
+}
+function readFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new MockFail('INVALID_INPUT', 400));
+    reader.readAsDataURL(file);
+  });
+}
+function mockPdf(): Blob {
+  const stream = 'BT /F1 18 Tf 50 770 Td (CCstudio mock PDF - preview only) Tj ET';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  objects.forEach((obj, i) => {
+    offsets.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`;
+  });
+  const start = pdf.length;
+  pdf += `xref\n0 6\n0000000000 65535 f \n${offsets
+    .slice(1)
+    .map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`)
+    .join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${start}\n%%EOF`;
+  return new Blob([pdf], { type: 'application/pdf' });
+}
+type Handler = (c: InternalAxiosRequestConfig, params: string[]) => unknown | Promise<unknown>;
+const routes: Array<[string, RegExp, number, Handler]> = [
+  ['GET', /^\/catalog\/programs$/, 200, () => PROGRAMS],
+  [
+    'GET',
+    /^\/catalog\/diorama\/options$/,
+    200,
+    () => ({ artStyles: ART_STYLES, layerCounts: [3, 4, 5] }),
+  ],
+  ['GET', /^\/catalog\/notices$/, 200, () => NOTICES],
+  [
+    'POST',
+    /^\/sessions$/,
+    201,
+    () => {
+      const s = createSessionRecord();
+      return {
+        sessionId: s.sessionId,
+        expiresAt: s.expiresAt,
+        quotas: s.quotas,
+        acknowledged: s.acknowledged,
+      };
+    },
+  ],
+  ['GET', /^\/sessions\/([^/]+)$/, 200, (_c, [sid]) => snapshot(session(sid))],
+  [
+    'POST',
+    /^\/sessions\/([^/]+)\/program$/,
+    204,
+    (c, [sid]) => {
+      const program = body<{ program: string }>(c).program;
+      if (!PROGRAMS.some((item) => item.key === program)) throw new MockFail('INVALID_INPUT', 400);
+      if (program !== 'paper-diorama') throw new MockFail('PROGRAM_NOT_AVAILABLE', 501);
+      session(sid).program = program;
+      return null;
+    },
+  ],
+  [
+    'POST',
+    /^\/sessions\/([^/]+)\/acknowledgements$/,
+    204,
+    (c, [sid]) => {
+      const { key } = body<{ key: 'intro' | 'beforeBlueprint' }>(c);
+      if (key !== 'intro' && key !== 'beforeBlueprint') throw new MockFail('INVALID_INPUT', 400);
+      session(sid).acknowledged[key] = true;
+      return null;
+    },
+  ],
+  [
+    'POST',
+    /^\/sessions\/([^/]+)\/assets$/,
+    201,
+    async (c, [sid]) => {
+      editable(session(sid));
+      const file = (c.data as FormData).get('file');
+      if (
+        !(file instanceof File) ||
+        !['image/jpeg', 'image/png'].includes(file.type) ||
+        !file.size ||
+        file.size > 20 * 1024 * 1024
+      )
+        throw new MockFail('INVALID_INPUT', 400);
+      const asset = {
+        assetId: nextId('ast'),
+        signedUrl: await readFile(file),
+        width: 2048,
+        height: 1365,
+      };
+      db.assets[asset.assetId] = { ...asset, sessionId: sid };
+      return asset;
+    },
+  ],
+  [
+    'DELETE',
+    /^\/sessions\/([^/]+)\/assets\/([^/]+)$/,
+    204,
+    (_c, [sid, id]) => {
+      const s = session(sid);
+      editable(s);
+      if (db.assets[id]?.sessionId !== sid) throw new MockFail('SESSION_NOT_FOUND', 404);
+      delete db.assets[id];
+      if (s.input.referenceAssetId === id) s.input.referenceAssetId = null;
+      return null;
+    },
+  ],
+  [
+    'PUT',
+    /^\/sessions\/([^/]+)\/diorama\/input$/,
+    204,
+    (c, [sid]) => {
+      const s = session(sid);
+      editable(s);
+      const input = body<DioramaInput>(c);
+      if (
+        (input.artStyle !== null && !ART_STYLES.some((style) => style.key === input.artStyle)) ||
+        ![3, 4, 5].includes(input.layerCount) ||
+        input.decoration.length > 300 ||
+        input.extraRequest.length > 300
+      )
+        throw new MockFail('INVALID_INPUT', 400);
+      s.input = input;
+      return null;
+    },
+  ],
+  [
+    'POST',
+    /^\/sessions\/([^/]+)\/diorama\/drafts$/,
+    202,
+    (c, [sid]) => {
+      const s = session(sid);
+      idle(s);
+      if (!s.input.artStyle) throw new MockFail('INVALID_INPUT', 400);
+      const include = body<DraftCreateRequest>(c).includeExtraRequest;
+      const hash = JSON.stringify([
+        'draft',
+        sid,
+        { ...s.input, extraRequest: include ? s.input.extraRequest : '' },
+      ]);
+      const existing = s.drafts.find((draft) => draft.draftId === db.hashes[hash]);
+      if (existing)
+        return {
+          jobId: null,
+          draftNo: existing.no,
+          reused: true,
+          quota: s.quotas.draft,
+          draft: existing,
+        };
+      if (s.quotas.draft.used >= s.quotas.draft.limit) throw new MockFail('QUOTA_EXCEEDED', 409);
+      s.quotas.draft.used++;
+      const job = createJob(s, 'draft', hash);
+      return {
+        jobId: job.jobId,
+        draftNo: s.drafts.length + 1,
+        reused: false,
+        quota: s.quotas.draft,
+      };
+    },
+  ],
+  ['GET', /^\/sessions\/([^/]+)\/diorama\/drafts$/, 200, (_c, [sid]) => session(sid).drafts],
+  [
+    'POST',
+    /^\/sessions\/([^/]+)\/diorama\/drafts\/([^/]+)\/select$/,
+    204,
+    (_c, [sid, id]) => {
+      const s = session(sid);
+      editable(s);
+      if (!s.drafts.some((d) => d.draftId === id)) throw new MockFail('SESSION_NOT_FOUND', 404);
+      s.drafts.forEach((draft) => {
+        draft.selected = draft.draftId === id;
+      });
+      return null;
+    },
+  ],
+  [
+    'POST',
+    /^\/sessions\/([^/]+)\/diorama\/blueprints$/,
+    202,
+    (c, [sid]) => {
+      const s = session(sid);
+      idle(s);
+      const selected = s.drafts.find((d) => d.selected);
+      const request = body<BlueprintCreateRequest>(c);
+      const target = request.targetLayer ?? null;
+      if (
+        !selected ||
+        (target !== null &&
+          (!Number.isInteger(target) || target < 0 || target >= s.input.layerCount)) ||
+        (request.layerEditText?.length ?? 0) > 300
+      )
+        throw new MockFail('INVALID_INPUT', 400);
+      const hash = JSON.stringify([
+        'blueprint',
+        sid,
+        selected.draftId,
+        s.input.layerCount,
+        target,
+        request.layerEditText ?? '',
+      ]);
+      const existing = s.blueprints.find((bp) => bp.blueprintId === db.hashes[hash]);
+      if (existing)
+        return { jobId: null, blueprintNo: existing.no, reused: true, quota: s.quotas.blueprint };
+      if (s.quotas.blueprint.used >= s.quotas.blueprint.limit)
+        throw new MockFail('QUOTA_EXCEEDED', 409);
+      s.quotas.blueprint.used++;
+      s.state = 'blueprinting';
+      const job = createJob(s, 'blueprint', hash, target, request.layerEditText ?? '');
+      return {
+        jobId: job.jobId,
+        blueprintNo: s.blueprints.length + 1,
+        reused: false,
+        quota: s.quotas.blueprint,
+      };
+    },
+  ],
+  [
+    'GET',
+    /^\/sessions\/([^/]+)\/diorama\/blueprints$/,
+    200,
+    (_c, [sid]) => session(sid).blueprints,
+  ],
+  [
+    'POST',
+    /^\/sessions\/([^/]+)\/diorama\/blueprints\/([^/]+)\/confirm$/,
+    202,
+    (_c, [sid, id]) => {
+      const s = session(sid);
+      idle(s);
+      if (!s.blueprints.some((bp) => bp.blueprintId === id))
+        throw new MockFail('SESSION_NOT_FOUND', 404);
+      s.state = 'finalizing';
+      return { jobId: createJob(s, 'final', '', null, '', id).jobId, blueprintId: id };
+    },
+  ],
+  [
+    'GET',
+    /^\/sessions\/([^/]+)\/diorama\/final$/,
+    200,
+    (_c, [sid]) => {
+      session(sid);
+      const job = Object.values(db.jobs).find(
+        (item) => item.sessionId === sid && item.kind === 'final' && item.status === 'succeeded',
+      );
+      return (
+        job?.result ?? {
+          ready: false,
+          fileName: null,
+          sheetCount: null,
+          sizeBytes: null,
+          savedPath: null,
+          downloadUrl: null,
+        }
+      );
+    },
+  ],
+  [
+    'GET',
+    /^\/sessions\/([^/]+)\/diorama\/final\/download$/,
+    200,
+    (_c, [sid]) => {
+      if (session(sid).state !== 'done') throw new MockFail('SESSION_NOT_FOUND', 404);
+      return mockPdf();
+    },
+  ],
+  [
+    'GET',
+    /^\/jobs\/([^/]+)$/,
+    200,
+    (c, [id]) => {
+      const job = db.jobs[id];
+      if (!job || job.sessionId !== c.headers.get('X-Session-Id'))
+        throw new MockFail('SESSION_NOT_FOUND', 404);
+      return publicJob(job);
+    },
+  ],
+  [
+    'POST',
+    /^\/admin\/auth$/,
+    200,
+    (c) => {
+      if (body<{ password: string }>(c).password !== '1234')
+        throw new MockFail('ADMIN_UNAUTHORIZED', 401);
+      const token = nextId('adm');
+      db.idempotency[token] = { expires: Date.now() + 600000, data: null };
+      return { adminToken: token, expiresIn: 600 };
+    },
+  ],
+  [
+    'POST',
+    /^\/admin\/sessions\/([^/]+)\/grants$/,
+    200,
+    (c, [sid]) => {
+      const { kind, amount } = body<{ kind: 'draft' | 'blueprint'; amount: number }>(c);
+      if (!['draft', 'blueprint'].includes(kind) || !Number.isInteger(amount) || amount < 1)
+        throw new MockFail('INVALID_INPUT', 400);
+      const s = session(sid);
+      s.quotas[kind].limit += amount;
+      return { quotas: s.quotas };
+    },
+  ],
+  [
+    'POST',
+    /^\/admin\/sessions\/([^/]+)\/reset$/,
+    200,
+    (_c, [sid]) => {
+      session(sid);
+      delete db.sessions[sid];
+      for (const [id, asset] of Object.entries(db.assets))
+        if (asset.sessionId === sid) delete db.assets[id];
+      for (const [id, job] of Object.entries(db.jobs))
+        if (job.sessionId === sid) delete db.jobs[id];
+      for (const hash of Object.keys(db.hashes)) if (hash.includes(sid)) delete db.hashes[hash];
+      return { sessionId: createSessionRecord().sessionId };
+    },
+  ],
+];
+
+export const mockAdapter: AxiosAdapter = async (config) => {
+  await sleep(100);
+  const method = (config.method ?? 'get').toUpperCase();
+  const url = (config.url ?? '').split('?')[0];
+  try {
+    Object.values(db.jobs).forEach(tickJob);
+    const pathSid = /^\/(?:admin\/)?sessions\/([^/]+)/.exec(url)?.[1];
+    if (pathSid && pathSid !== config.headers.get('X-Session-Id'))
+      throw new MockFail('SESSION_NOT_FOUND', 404);
+    if (url.startsWith('/admin/') && url !== '/admin/auth') {
+      const token = String(config.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
+      if (
+        !token.startsWith('adm_') ||
+        !db.idempotency[token] ||
+        db.idempotency[token].expires < Date.now()
+      )
+        throw new MockFail('ADMIN_UNAUTHORIZED', 401);
+    }
+    const idempotency = config.headers.get('Idempotency-Key');
+    const cacheKey = idempotency ? `${method}:${url}:${String(idempotency)}` : null;
+    const cached = cacheKey ? db.idempotency[cacheKey] : null;
+    if (cached && cached.expires > Date.now()) return respond(config, 202, cached.data);
+    for (const [routeMethod, pattern, status, handler] of routes) {
+      if (method !== routeMethod) continue;
+      const match = pattern.exec(url);
+      if (!match) continue;
+      const data = await handler(config, match.slice(1));
+      if (cacheKey)
+        db.idempotency[cacheKey] = { expires: Date.now() + 600000, data: structuredClone(data) };
+      persistDb();
+      return respond(config, status, data);
+    }
+    throw new MockFail('UNKNOWN', 404, `목 어댑터에 ${method} ${url} 라우트가 없습니다.`);
+  } catch (error) {
+    if (!(error instanceof MockFail)) throw error;
+    const response = respond(config, error.status, {
+      error: { code: error.code, message: error.message },
+    });
+    throw new AxiosError('Mock error', String(error.status), config, null, response);
+  }
+};
