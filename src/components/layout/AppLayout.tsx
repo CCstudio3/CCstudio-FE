@@ -6,6 +6,7 @@ import { useDebouncedInputSave } from '@/hooks/useDebouncedInputSave';
 import { useJobPolling } from '@/hooks/useJobPolling';
 import { useSessionStore } from '@/store/session';
 import { toast } from '@/store/toast';
+import { ApiError } from '@/api/client';
 import TouchButton from '@/components/common/TouchButton';
 
 export default function AppLayout() {
@@ -25,6 +26,16 @@ export default function AppLayout() {
       if (useSessionStore.getState().snapshot?.sessionId !== sid) return;
       toast.error(error.message);
       await refresh();
+    },
+    onError: async (error) => {
+      if (
+        useSessionStore.getState().snapshot?.sessionId === sid &&
+        error instanceof ApiError &&
+        error.code === 'SESSION_NOT_FOUND'
+      ) {
+        // 작업이 없는 경우와 실제 세션 만료를 세션 API로 구분한다.
+        await refresh();
+      }
     },
   });
 

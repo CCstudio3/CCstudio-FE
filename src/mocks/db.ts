@@ -72,10 +72,34 @@ export function persistDb() {
 export const nextId = (prefix: string) => `${prefix}_${(++db.seq).toString().padStart(3, '0')}`;
 // 백엔드 app/catalog.yaml 과 같은 값을 쓴다. 다르면 백엔드가 맞다.
 export const PROGRAMS: Program[] = [
-  { key: 'paper-diorama', title: '종이 디오라마', price: 22000, available: true },
-  { key: 'paper-doll', title: '종이 인형', price: 30000, available: false },
-  { key: 'my-song', title: '나만의 노래', price: 18000, available: false },
-  { key: 'my-video', title: '나만의 영상', price: 26000, available: false },
+  {
+    key: 'paper-diorama',
+    title: '종이 디오라마',
+    description: '사진 한 장을 입체 종이 디오라마 설계도로 만들어 드립니다.',
+    price: 22000,
+    available: true,
+  },
+  {
+    key: 'paper-doll',
+    title: '종이 인형',
+    description: '사진 속 모습을 종이 인형과 옷으로 만들어 드립니다.',
+    price: 30000,
+    available: false,
+  },
+  {
+    key: 'my-song',
+    title: '나만의 노래',
+    description: '오늘의 이야기를 짧은 노래로 만들어 드립니다.',
+    price: 18000,
+    available: false,
+  },
+  {
+    key: 'my-video',
+    title: '나만의 영상',
+    description: '사진을 짧은 영상으로 만들어 드립니다.',
+    price: 26000,
+    available: false,
+  },
 ];
 export const NOTICES: Notice[] = [
   {

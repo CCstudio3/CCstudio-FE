@@ -38,6 +38,30 @@ body,
   height: 100%;
 }
 
+.workspace-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: clamp(1.25rem, 1.75vw, 2rem);
+  padding-block: clamp(1.5rem, 5dvh, 3.5rem);
+}
+
+.program-select-layout {
+  padding-top: clamp(3rem, 11dvh, 8rem);
+  padding-bottom: clamp(2rem, 5dvh, 4rem);
+}
+
+.program-card {
+  min-height: clamp(17.5rem, 34dvh, 23rem);
+}
+
+@media (max-width: 1023px) {
+  .workspace-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(20rem, 50dvh) minmax(37.5rem, auto);
+    overflow-y: auto;
+  }
+}
+
 body {
   margin: 0;
   background: var(--color-surface-deep);

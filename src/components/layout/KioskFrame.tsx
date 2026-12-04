@@ -10,5 +10,5 @@ interface KioskFrameProps {
  * 넘치는 내용은 각 화면의 패널 안에서만 스크롤되게 한다.
  */
 export default function KioskFrame({ children }: KioskFrameProps) {
-  return <div className="h-screen w-full bg-surface flex flex-col overflow-hidden">{children}</div>;
+  return <div className="h-dvh w-full bg-surface flex flex-col overflow-hidden">{children}</div>;
 }

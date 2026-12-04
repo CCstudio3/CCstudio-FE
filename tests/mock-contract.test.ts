@@ -59,6 +59,7 @@ describe('backend response contract', () => {
     expect(programs[0]).toMatchObject({
       key: 'paper-diorama',
       title: '종이 디오라마',
+      description: '사진 한 장을 입체 종이 디오라마 설계도로 만들어 드립니다.',
       price: 22000,
     });
     const sid = await start();
@@ -178,5 +179,26 @@ describe('backend response contract', () => {
     setSessionId(fresh.sessionId);
     expect((await request(sessions.getSession(fresh.sessionId))).input.decoration).toBe('');
     expect(db.sessions[sid]).toBeUndefined();
+  });
+  it('includes the current photo in session restoration and returns null for a missing file', async () => {
+    const sid = await start();
+    const asset = {
+      assetId: 'reference-1',
+      signedUrl: '/api/v1/files/photo.png?sig=fresh',
+      width: 1600,
+      height: 1200,
+    };
+    db.assets[asset.assetId] = { ...asset, sessionId: sid };
+    const before = await request(sessions.getSession(sid));
+    await request(
+      sessions.saveDioramaInput(sid, { ...before.input, referenceAssetId: asset.assetId }),
+    );
+    const restored = await request(sessions.getSession(sid));
+    expect(restored.referenceAsset).toEqual(asset);
+    expect(restored.referenceAsset).not.toHaveProperty('sessionId');
+    delete db.assets[asset.assetId];
+    const missing = await request(sessions.getSession(sid));
+    expect(missing.input.referenceAssetId).toBe(asset.assetId);
+    expect(missing.referenceAsset).toBeNull();
   });
 });

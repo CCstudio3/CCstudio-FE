@@ -55,8 +55,18 @@ function idle(s: MockSession) {
   if (s.activeJobId) throw new MockFail('JOB_IN_PROGRESS', 409);
 }
 function snapshot(s: MockSession) {
+  const asset = s.input.referenceAssetId ? db.assets[s.input.referenceAssetId] : null;
   return {
     ...s,
+    referenceAsset:
+      asset?.sessionId === s.sessionId
+        ? {
+            assetId: asset.assetId,
+            signedUrl: asset.signedUrl,
+            width: asset.width,
+            height: asset.height,
+          }
+        : null,
     blueprints: s.blueprints.map(({ blueprintId, no, previewUrl, sheetCount }) => ({
       blueprintId,
       no,

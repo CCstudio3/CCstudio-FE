@@ -15,6 +15,7 @@ interface OptionPanelProps {
   onPatch: (patch: Partial<DioramaInput>) => void;
   onPickFile: (file: File) => void;
   onRemoveFile: () => void;
+  onRetryReference: () => void;
 }
 
 /** 순수 프레젠테이션. 저장(PUT)은 페이지의 디바운스 훅이 맡는다. */
@@ -28,6 +29,7 @@ export default function OptionPanel({
   onPatch,
   onPickFile,
   onRemoveFile,
+  onRetryReference,
 }: OptionPanelProps) {
   return (
     <div className="flex flex-col gap-5">
@@ -36,6 +38,7 @@ export default function OptionPanel({
         uploading={uploading}
         onPick={onPickFile}
         onRemove={onRemoveFile}
+        onRetry={onRetryReference}
       />
 
       <ArtStyleCards

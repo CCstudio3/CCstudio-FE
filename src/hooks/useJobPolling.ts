@@ -8,11 +8,12 @@ interface Options<TResult> {
   intervalMs?: number;
   onSucceeded?: (result: TResult | null) => void | Promise<void>;
   onFailed?: (error: NonNullable<Job['error']>) => void | Promise<void>;
+  onError?: (error: unknown) => void | Promise<void>;
 }
 
 export function useJobPolling<TResult = unknown>(
   jobId: string | null,
-  { intervalMs = 2000, onSucceeded, onFailed }: Options<TResult> = {},
+  { intervalMs = 2000, onSucceeded, onFailed, onError }: Options<TResult> = {},
 ) {
   const [state, setState] = useState<{
     id: string | null;
@@ -20,10 +21,10 @@ export function useJobPolling<TResult = unknown>(
     error: string | null;
   }>({ id: null, job: null, error: null });
   const [attempt, setAttempt] = useState(0);
-  const callbacks = useRef({ onSucceeded, onFailed });
+  const callbacks = useRef({ onSucceeded, onFailed, onError });
   useEffect(() => {
-    callbacks.current = { onSucceeded, onFailed };
-  }, [onSucceeded, onFailed]);
+    callbacks.current = { onSucceeded, onFailed, onError };
+  }, [onSucceeded, onFailed, onError]);
 
   useEffect(() => {
     if (!jobId) return;
@@ -45,10 +46,17 @@ export function useJobPolling<TResult = unknown>(
           failures >= 3 ||
           (error instanceof ApiError && error.status >= 400 && error.status < 500)
         ) {
+          let reportedError = error;
+          try {
+            await callbacks.current.onError?.(error);
+          } catch (callbackError) {
+            reportedError = callbackError;
+          }
+          if (controller.signal.aborted) return;
           setState((old) => ({
             id: jobId,
             job: old.id === jobId ? old.job : null,
-            error: errorMessage(error),
+            error: errorMessage(reportedError),
           }));
           return;
         }

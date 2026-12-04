@@ -33,6 +33,7 @@ export default function MainPage() {
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [zoomed, setZoomed] = useState<string | null>(null);
   const [beforeBlueprintOpen, setBeforeBlueprintOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
   useEffect(() => {
     let active = true;
     setCatalogError(false);
@@ -118,11 +119,16 @@ export default function MainPage() {
     });
   const upload = (file: File) =>
     run(async () => {
-      const asset = await sessionsApi.uploadAsset(sessionId, file);
-      if (store().snapshot?.sessionId !== sessionId) return;
-      store().setReference(asset);
-      store().patchInput({ referenceAssetId: asset.assetId });
-      await store().saveInput();
+      setUploading(true);
+      try {
+        const asset = await sessionsApi.uploadAsset(sessionId, file);
+        if (store().snapshot?.sessionId !== sessionId) return;
+        store().setReference(asset);
+        store().patchInput({ referenceAssetId: asset.assetId });
+        await store().saveInput();
+      } finally {
+        setUploading(false);
+      }
     });
   const remove = () =>
     run(async () => {
@@ -138,7 +144,7 @@ export default function MainPage() {
     <>
       <AppHeader title="종이 디오라마 만들기" />
       <main className="flex-1 min-h-0 flex">
-        <Container size="wide" className="flex-1 min-h-0 py-5 grid grid-cols-2 gap-6">
+        <Container size="wide" className="workspace-layout flex-1 min-h-0">
           <Panel>
             <PreviewCarousel
               drafts={drafts}
@@ -190,10 +196,12 @@ export default function MainPage() {
                   artStyles={catalog.options.artStyles}
                   layerCounts={catalog.options.layerCounts}
                   referencePreviewUrl={reference?.signedUrl ?? null}
+                  uploading={uploading}
                   extraRequestEnabled={drafts.length > 0}
                   onPatch={store().patchInput}
                   onPickFile={(file) => void upload(file)}
                   onRemoveFile={() => void remove()}
+                  onRetryReference={() => void run(() => store().refresh())}
                 />
                 {input.referenceAssetId && !reference && (
                   <div className="mt-3 text-sm">

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from '@/api/sessions';
 import { ApiError, setSessionId } from '@/api/client';
 import { useSessionStore } from '@/store/session';
-import type { SessionSnapshot } from '@/types/api';
+import type { Asset, SessionSnapshot } from '@/types/api';
 
 vi.mock('@/api/sessions', () => ({
   getSession: vi.fn(),
@@ -38,6 +38,12 @@ function deferred<T>() {
   return { promise, resolve };
 }
 const store = () => useSessionStore.getState();
+const reference: Asset = {
+  assetId: 'photo-1',
+  signedUrl: '/api/v1/files/photo.png?exp=200&sig=fresh',
+  width: 1600,
+  height: 1200,
+};
 beforeEach(() => {
   localStorage.clear();
   vi.resetAllMocks();
@@ -112,6 +118,30 @@ describe('session persistence', () => {
     await refresh;
     expect(store().snapshot?.sessionId).toBe('new-session');
   });
+  it('does not invalidate a replacement session when an old refresh reports expiry', async () => {
+    const oldRead = deferred<void>();
+    vi.mocked(api.getSession)
+      .mockImplementationOnce(async () => {
+        await oldRead.promise;
+        throw new ApiError('SESSION_NOT_FOUND', 'expired', 404);
+      })
+      .mockResolvedValueOnce({ ...snapshot(), sessionId: 'new-session' });
+    const refresh = store()
+      .refresh()
+      .catch((error: unknown) => error);
+    await store().replaceSession('new-session');
+    oldRead.resolve();
+    await refresh;
+    expect(store().snapshot?.sessionId).toBe('new-session');
+    expect(store().bootError).toBeNull();
+  });
+  it('preserves the session and unsaved input on a failed refresh connection', async () => {
+    store().patchInput({ decoration: 'keep my text' });
+    vi.mocked(api.getSession).mockRejectedValueOnce(new ApiError('NETWORK_ERROR', 'offline', 0));
+    await expect(store().refresh()).rejects.toThrow('offline');
+    expect(store().snapshot?.input.decoration).toBe('keep my text');
+    expect(store().bootError).toBeNull();
+  });
   it('shows bootstrap failure and retries without leaving a permanent spinner', async () => {
     useSessionStore.setState({ snapshot: null });
     vi.mocked(api.getSession).mockRejectedValueOnce(new ApiError('NETWORK_ERROR', 'offline', 0));
@@ -121,5 +151,90 @@ describe('session persistence', () => {
     await store().bootstrap();
     expect(store().snapshot?.sessionId).toBe('test-session');
     expect(store().bootError).toBeNull();
+  });
+  it('restores a photo from the session response without a browser cache', async () => {
+    useSessionStore.setState(useSessionStore.getInitialState(), true);
+    const server = snapshot();
+    server.input.referenceAssetId = reference.assetId;
+    server.referenceAsset = reference;
+    vi.mocked(api.getSession).mockResolvedValue(server);
+    await store().bootstrap();
+    expect(store().reference).toEqual(reference);
+  });
+  it('uses the fresh signed URL instead of the expired photo cache on reload', async () => {
+    useSessionStore.setState(useSessionStore.getInitialState(), true);
+    localStorage.setItem(
+      'ccstudio.reference',
+      JSON.stringify({
+        sid: 'test-session',
+        asset: { ...reference, signedUrl: '/expired.png' },
+      }),
+    );
+    const server = snapshot();
+    server.input.referenceAssetId = reference.assetId;
+    server.referenceAsset = reference;
+    vi.mocked(api.getSession).mockResolvedValue(server);
+    await store().bootstrap();
+    expect(store().reference?.signedUrl).toBe(reference.signedUrl);
+    expect(JSON.parse(localStorage.getItem('ccstudio.reference')!).asset.signedUrl).toBe(
+      reference.signedUrl,
+    );
+  });
+  it('renews the photo URL while preserving unsaved text', async () => {
+    const server = snapshot();
+    server.input.referenceAssetId = reference.assetId;
+    server.referenceAsset = reference;
+    useSessionStore.setState({
+      snapshot: { ...server, referenceAsset: null },
+      reference: { ...reference, signedUrl: '/expired.png' },
+    });
+    vi.mocked(api.getSession).mockResolvedValue(server);
+    store().patchInput({ decoration: 'unsaved text' });
+    await store().refresh();
+    expect(store().snapshot?.input.decoration).toBe('unsaved text');
+    expect(store().reference).toEqual(reference);
+  });
+  it('preserves an uploaded photo whose input PUT is still pending', async () => {
+    const server = snapshot();
+    server.input.referenceAssetId = reference.assetId;
+    server.referenceAsset = reference;
+    useSessionStore.setState({ snapshot: structuredClone(server), reference });
+    vi.mocked(api.getSession).mockResolvedValue(server);
+    const uploaded = { ...reference, assetId: 'photo-2', signedUrl: '/new-upload.png' };
+    store().setReference(uploaded);
+    store().patchInput({ referenceAssetId: uploaded.assetId });
+    await store().refresh();
+    expect(store().reference).toEqual(uploaded);
+    expect(store().snapshot?.input.referenceAssetId).toBe(uploaded.assetId);
+    useSessionStore.setState(useSessionStore.getInitialState(), true);
+    await store().bootstrap();
+    expect(store().reference).toEqual(uploaded);
+    expect(store().snapshot?.input.referenceAssetId).toBe(uploaded.assetId);
+  });
+  it.each([null, { ...reference, assetId: 'unrelated-photo' }])(
+    'does not restore a stale cached photo when the server reference is %j',
+    async (referenceAsset) => {
+      useSessionStore.setState(useSessionStore.getInitialState(), true);
+      localStorage.setItem(
+        'ccstudio.reference',
+        JSON.stringify({ sid: 'test-session', asset: reference }),
+      );
+      const server = snapshot();
+      server.input.referenceAssetId = reference.assetId;
+      server.referenceAsset = referenceAsset;
+      vi.mocked(api.getSession).mockResolvedValue(server);
+      await store().bootstrap();
+      expect(store().reference).toBeNull();
+      expect(localStorage.getItem('ccstudio.reference')).toBeNull();
+    },
+  );
+  it('clears the preview when the photo is removed on the server', async () => {
+    const old = snapshot();
+    old.input.referenceAssetId = reference.assetId;
+    store().setReference(reference);
+    useSessionStore.setState({ snapshot: old });
+    await store().refresh();
+    expect(store().reference).toBeNull();
+    expect(localStorage.getItem('ccstudio.reference')).toBeNull();
   });
 });

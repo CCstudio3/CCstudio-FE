@@ -1,4 +1,5 @@
 import type { LayerCount } from '@/types/api';
+import SelectionButton from '@/components/common/SelectionButton';
 
 interface LayerCountRadioProps {
   value: LayerCount;
@@ -16,16 +17,14 @@ export default function LayerCountRadio({
       <h3 className="text-sm font-bold mb-2">레이어 구성</h3>
       <div className="flex gap-3">
         {options.map((option) => (
-          <button
+          <SelectionButton
             key={option}
             onClick={() => onChange(option)}
-            aria-pressed={value === option}
-            className={`flex-1 min-h-11 rounded-xl border-2 font-semibold ${
-              value === option ? 'border-brand bg-brand-soft text-brand-dark' : 'border-line'
-            }`}
+            selected={value === option}
+            className="flex-1"
           >
             {option}단
-          </button>
+          </SelectionButton>
         ))}
       </div>
     </section>

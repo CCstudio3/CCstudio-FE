@@ -22,6 +22,19 @@ function writeCache(key: string, value: unknown) {
   }
 }
 
+function restoreReference(
+  server: SessionSnapshot,
+  input: DioramaInput,
+  local: Asset | null,
+): Asset | null {
+  const assetId = input.referenceAssetId;
+  if (!assetId) return null;
+  if (server.referenceAsset?.assetId === assetId) return server.referenceAsset;
+  // 아직 PUT에 반영되지 않은 새 업로드만 로컬 미리보기를 유지한다.
+  if (server.input.referenceAssetId !== assetId && local?.assetId === assetId) return local;
+  return null;
+}
+
 interface SessionStore {
   snapshot: SessionSnapshot | null;
   booting: boolean;
@@ -72,19 +85,20 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       const cached = readCache<{ sid: string; input: DioramaInput }>(DRAFT_KEY);
       const editable = snapshot.state !== 'finalizing' && snapshot.state !== 'done';
       const dirty = editable && cached?.sid === snapshot.sessionId && cached.input != null;
-      if (dirty) snapshot = { ...snapshot, input: cached.input };
-      else writeCache(DRAFT_KEY, null);
+      const input = dirty ? cached.input : snapshot.input;
+      if (!dirty) writeCache(DRAFT_KEY, null);
       const asset = readCache<{ sid: string; asset: Asset }>(ASSET_KEY);
-      if (asset?.sid !== snapshot.sessionId) writeCache(ASSET_KEY, null);
-      set({
+      const reference = restoreReference(
         snapshot,
+        input,
+        asset?.sid === snapshot.sessionId ? asset.asset : null,
+      );
+      writeCache(ASSET_KEY, reference ? { sid: snapshot.sessionId, asset: reference } : null);
+      set({
+        snapshot: { ...snapshot, input },
         inputVersion: dirty ? 1 : 0,
         savedVersion: 0,
-        reference:
-          asset?.sid === snapshot.sessionId &&
-          asset.asset?.assetId === snapshot.input.referenceAssetId
-            ? asset.asset
-            : null,
+        reference,
       });
     } catch (error) {
       set({ bootError: errorMessage(error) });
@@ -97,15 +111,34 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     const sid = getSessionId();
     const version = get().inputVersion;
     if (!sid) return;
-    const snapshot = await sessionsApi.getSession(sid);
+    let snapshot: SessionSnapshot;
+    try {
+      snapshot = await sessionsApi.getSession(sid);
+    } catch (error) {
+      if (
+        sid === getSessionId() &&
+        error instanceof ApiError &&
+        error.code === 'SESSION_NOT_FOUND'
+      ) {
+        set({
+          snapshot: null,
+          reference: null,
+          bootError: '세션이 만료되었어요. 다시 시작해주세요.',
+        });
+      }
+      throw error;
+    }
     if (sid !== getSessionId()) return;
-    set((state) => ({
-      snapshot:
+    set((state) => {
+      const input =
         (state.inputVersion !== state.savedVersion || state.inputVersion !== version) &&
         state.snapshot?.sessionId === sid
-          ? { ...snapshot, input: state.snapshot.input }
-          : snapshot,
-    }));
+          ? state.snapshot.input
+          : snapshot.input;
+      const reference = restoreReference(snapshot, input, state.reference);
+      writeCache(ASSET_KEY, reference ? { sid, asset: reference } : null);
+      return { snapshot: { ...snapshot, input }, reference };
+    });
   },
 
   patchInput: (patch) => {

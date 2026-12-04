@@ -23,7 +23,10 @@ export const acknowledge = (sid: string, key: AckKey) =>
 export const uploadAsset = (sid: string, file: File) => {
   const form = new FormData();
   form.append('file', file);
-  return client.post<Asset>(`/sessions/${sid}/assets`, form).then((r) => r.data);
+  // 이미지 검수는 서버에서 30초 제한으로 최대 세 번 시도한다.
+  return client
+    .post<Asset>(`/sessions/${sid}/assets`, form, { timeout: 120000 })
+    .then((r) => r.data);
 };
 
 export const deleteAsset = (sid: string, assetId: string) =>
