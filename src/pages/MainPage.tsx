@@ -1,0 +1,249 @@
+import { useEffect, useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import AppHeader from '@/components/layout/AppHeader';
+import Container from '@/components/layout/Container';
+import Panel from '@/components/layout/Panel';
+import Modal from '@/components/common/Modal';
+import TouchButton from '@/components/common/TouchButton';
+import PreviewCarousel from '@/components/diorama/PreviewCarousel';
+import OptionPanel from '@/components/diorama/OptionPanel';
+import QuotaButton, { type DisabledReason } from '@/components/diorama/QuotaButton';
+import Lightbox from '@/components/diorama/Lightbox';
+import * as catalogApi from '@/api/catalog';
+import * as dioramaApi from '@/api/diorama';
+import * as sessionsApi from '@/api/sessions';
+import { useSessionStore } from '@/store/session';
+import { useAsyncAction } from '@/hooks/useAsyncAction';
+import { useSessionJob } from '@/hooks/useSessionJob';
+import { toast } from '@/store/toast';
+import { ROUTES } from '@/paths';
+import type { DioramaOptions, Notice } from '@/types/api';
+
+export default function MainPage() {
+  const navigate = useNavigate();
+  const snapshot = useSessionStore((s) => s.snapshot);
+  const reference = useSessionStore((s) => s.reference);
+  const { pending, run } = useAsyncAction();
+  const { job } = useSessionJob();
+  const [catalog, setCatalog] = useState<{ options: DioramaOptions; notices: Notice[] } | null>(
+    null,
+  );
+  const [catalogError, setCatalogError] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [zoomed, setZoomed] = useState<string | null>(null);
+  const [beforeBlueprintOpen, setBeforeBlueprintOpen] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setCatalogError(false);
+    void Promise.all([catalogApi.getDioramaOptions(), catalogApi.getNotices()])
+      .then(([options, notices]) => {
+        if (active) setCatalog({ options, notices });
+      })
+      .catch(() => {
+        if (active) setCatalogError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [reload]);
+  if (!snapshot) return null;
+  if (!snapshot.program) return <Navigate to={ROUTES.programSelect} replace />;
+  if (['finalizing', 'done'].includes(snapshot.state))
+    return <Navigate to={ROUTES.download} replace />;
+  const { sessionId, input, quotas, drafts, activeJobId, acknowledged } = snapshot;
+  const generating = activeJobId !== null;
+  const busy = pending || generating;
+  const index = Math.max(
+    0,
+    previewId ? drafts.findIndex((draft) => draft.draftId === previewId) : drafts.length - 1,
+  );
+  const draftDisabled: DisabledReason = generating
+    ? 'generating'
+    : pending || !catalog
+      ? 'loading'
+      : quotas.draft.used >= quotas.draft.limit
+        ? 'quota'
+        : !input.artStyle
+          ? 'missingInput'
+          : null;
+  const blueprintDisabled: DisabledReason = generating
+    ? 'generating'
+    : pending || !catalog
+      ? 'loading'
+      : drafts.length === 0
+        ? 'missingDraft'
+        : quotas.blueprint.used >= quotas.blueprint.limit
+          ? 'quota'
+          : null;
+  const store = () => useSessionStore.getState();
+  const notice = (key: Notice['key']) => catalog?.notices.find((item) => item.key === key);
+  const makeDraft = () =>
+    run(async () => {
+      await store().saveInput();
+      const result = await dioramaApi.createDraft(sessionId, {
+        includeExtraRequest: drafts.length > 0,
+      });
+      if (store().snapshot?.sessionId !== sessionId) return;
+      store().updateSnapshot({
+        activeJobId: result.jobId,
+        quotas: { ...quotas, draft: result.quota },
+      });
+      setPreviewId(result.draft?.draftId ?? null);
+      if (result.reused) toast.info('이전과 동일한 요청이라 기존 시안을 불러왔어요.');
+      await store().refresh();
+    });
+  const makeBlueprint = () =>
+    run(async () => {
+      await store().saveInput();
+      if (!acknowledged.beforeBlueprint) await store().acknowledge('beforeBlueprint');
+      const selected = drafts[index];
+      if (!selected) return;
+      await dioramaApi.selectDraft(sessionId, selected.draftId);
+      const result = await dioramaApi.createBlueprint(sessionId, {
+        targetLayer: null,
+        layerEditText: '',
+        acknowledged: true,
+      });
+      if (store().snapshot?.sessionId !== sessionId) return;
+      store().updateSnapshot({
+        activeJobId: result.jobId,
+        state: 'blueprinting',
+        quotas: { ...quotas, blueprint: result.quota },
+      });
+      setBeforeBlueprintOpen(false);
+      if (result.reused) toast.info('이전과 동일한 요청이라 기존 설계도를 불러왔어요.');
+      navigate(result.reused ? `${ROUTES.blueprint}?no=${result.blueprintNo}` : ROUTES.blueprint);
+      await store().refresh();
+    });
+  const upload = (file: File) =>
+    run(async () => {
+      const asset = await sessionsApi.uploadAsset(sessionId, file);
+      if (store().snapshot?.sessionId !== sessionId) return;
+      store().setReference(asset);
+      store().patchInput({ referenceAssetId: asset.assetId });
+      await store().saveInput();
+    });
+  const remove = () =>
+    run(async () => {
+      if (!input.referenceAssetId) return;
+      await store().saveInput();
+      await sessionsApi.deleteAsset(sessionId, input.referenceAssetId);
+      if (store().snapshot?.sessionId !== sessionId) return;
+      store().setReference(null);
+      store().patchInput({ referenceAssetId: null });
+      await store().saveInput();
+    });
+  return (
+    <>
+      <AppHeader title="종이 디오라마 만들기" />
+      <main className="flex-1 min-h-0 flex">
+        <Container size="wide" className="flex-1 min-h-0 py-5 grid grid-cols-2 gap-6">
+          <Panel>
+            <PreviewCarousel
+              drafts={drafts}
+              currentIndex={index}
+              loading={generating}
+              queuePosition={job?.queuePosition}
+              onChangeIndex={(next) => setPreviewId(drafts[next]?.draftId ?? null)}
+              onExpand={(draft) => setZoomed(draft.signedUrl)}
+              onRetry={() => void run(() => store().refresh())}
+            />
+          </Panel>
+          <Panel
+            scroll
+            footer={
+              <div className="flex flex-col gap-2.5">
+                <QuotaButton
+                  label="임시 최종본 만들기"
+                  quota={quotas.draft}
+                  disabledReason={draftDisabled}
+                  onClick={() => void makeDraft()}
+                />
+                <QuotaButton
+                  label="최종 설계도 생성"
+                  variant="secondary"
+                  quota={quotas.blueprint}
+                  disabledReason={blueprintDisabled}
+                  onClick={() =>
+                    acknowledged.beforeBlueprint
+                      ? void makeBlueprint()
+                      : setBeforeBlueprintOpen(true)
+                  }
+                />
+              </div>
+            }
+          >
+            {catalogError && (
+              <div role="alert" className="mb-4">
+                <p>선택 옵션을 불러오지 못했어요.</p>
+                <TouchButton onClick={() => setReload((value) => value + 1)}>
+                  다시 불러오기
+                </TouchButton>
+              </div>
+            )}
+            {!catalog && !catalogError && <p role="status">선택 옵션을 불러오고 있어요…</p>}
+            {catalog && (
+              <fieldset disabled={busy} className="min-w-0 border-0 p-0 m-0">
+                <OptionPanel
+                  input={input}
+                  artStyles={catalog.options.artStyles}
+                  layerCounts={catalog.options.layerCounts}
+                  referencePreviewUrl={reference?.signedUrl ?? null}
+                  extraRequestEnabled={drafts.length > 0}
+                  onPatch={store().patchInput}
+                  onPickFile={(file) => void upload(file)}
+                  onRemoveFile={() => void remove()}
+                />
+                {input.referenceAssetId && !reference && (
+                  <div className="mt-3 text-sm">
+                    <p>레퍼런스 사진이 등록되어 있어요.</p>
+                    <TouchButton variant="secondary" onClick={() => void remove()}>
+                      사진 삭제
+                    </TouchButton>
+                  </div>
+                )}
+              </fieldset>
+            )}
+          </Panel>
+        </Container>
+      </main>
+      <Modal
+        open={!acknowledged.intro && !!catalog}
+        title={notice('intro')?.title ?? '시작하기 전에'}
+        footer={
+          <TouchButton
+            disabled={pending}
+            onClick={() => void run(() => store().acknowledge('intro'))}
+          >
+            확인했어요
+          </TouchButton>
+        }
+      >
+        {notice('intro')?.body}
+      </Modal>
+      <Modal
+        open={beforeBlueprintOpen}
+        title={notice('beforeBlueprint')?.title ?? '최종 설계도를 만들기 전에'}
+        onClose={pending ? undefined : () => setBeforeBlueprintOpen(false)}
+        footer={
+          <>
+            <TouchButton
+              variant="secondary"
+              disabled={pending}
+              onClick={() => setBeforeBlueprintOpen(false)}
+            >
+              취소
+            </TouchButton>
+            <TouchButton disabled={pending} onClick={() => void makeBlueprint()}>
+              계속하기
+            </TouchButton>
+          </>
+        }
+      >
+        {notice('beforeBlueprint')?.body}
+      </Modal>
+      <Lightbox src={zoomed} onClose={() => setZoomed(null)} />
+    </>
+  );
+}
