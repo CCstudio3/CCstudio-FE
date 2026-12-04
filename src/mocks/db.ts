@@ -25,12 +25,16 @@ export interface MockJob extends Job {
   targetLayer: number | null;
   editText: string;
   blueprintId?: string;
+  draftId?: string;
+  sourceBlueprintId?: string;
 }
 interface MockDb {
   sessions: Record<string, MockSession>;
   jobs: Record<string, MockJob>;
   assets: Record<string, Asset & { sessionId: string }>;
   hashes: Record<string, string>;
+  /** blueprintId -> `${draftId}:${layerCount}`. 부분 수정 가능 여부 판단에 쓴다. */
+  blueprintSource: Record<string, string>;
   idempotency: Record<string, { expires: number; data: unknown }>;
   seq: number;
 }
@@ -40,12 +44,14 @@ const empty = (): MockDb => ({
   jobs: {},
   assets: {},
   hashes: {},
+  blueprintSource: {},
   idempotency: {},
   seq: 0,
 });
 function load(): MockDb {
   try {
-    return JSON.parse(localStorage.getItem(DB_KEY) ?? 'null') ?? empty();
+    // 예전 버전으로 저장된 DB에도 새 필드가 생기도록 기본값과 합친다.
+    return { ...empty(), ...(JSON.parse(localStorage.getItem(DB_KEY) ?? 'null') ?? {}) };
   } catch {
     return empty();
   }
@@ -64,22 +70,32 @@ export function persistDb() {
   }
 }
 export const nextId = (prefix: string) => `${prefix}_${(++db.seq).toString().padStart(3, '0')}`;
+// 백엔드 app/catalog.yaml 과 같은 값을 쓴다. 다르면 백엔드가 맞다.
 export const PROGRAMS: Program[] = [
-  { key: 'paper-diorama', title: '종이 디오라마', price: 15000, available: true },
-  { key: 'paper-doll', title: '종이 인형', price: 12000, available: false },
+  { key: 'paper-diorama', title: '종이 디오라마', price: 22000, available: true },
+  { key: 'paper-doll', title: '종이 인형', price: 30000, available: false },
   { key: 'my-song', title: '나만의 노래', price: 18000, available: false },
-  { key: 'my-video', title: '나만의 영상', price: 20000, available: false },
+  { key: 'my-video', title: '나만의 영상', price: 26000, available: false },
 ];
 export const NOTICES: Notice[] = [
   {
     key: 'intro',
     title: '시작하기 전에 확인해주세요',
-    body: '업로드하신 사진은 작업이 끝난 뒤 24시간 안에 자동으로 삭제됩니다. 시안과 설계도는 7일간 보관됩니다.\n\n임시 최종본과 설계도는 각각 3번까지 만들 수 있어요.',
+    body: [
+      '· 직원이 작업을 초기화하면 사진과 생성물이 즉시 삭제됩니다.',
+      '· 초기화하지 않은 사진은 이용 시간이 끝난 뒤 24시간 보관 후 자동으로 지워집니다.',
+      '· 시안·설계도·PDF는 7일간 보관한 뒤 지워집니다.',
+      '· 임시 최종본은 3번, 최종 설계도는 3번까지 만들 수 있습니다.',
+    ].join('\n'),
   },
   {
     key: 'beforeBlueprint',
     title: '최종 설계도를 만들기 전에',
-    body: '현재 보고 있는 시안을 기준으로 레이어를 분리합니다. 왼쪽에서 레이어를 고르면 그 레이어만 수정할 수 있어요.\n\n설계도를 확정하면 앞 단계로 돌아갈 수 없어요.',
+    body: [
+      '· 선택하신 시안을 기준으로 설계도를 만듭니다.',
+      '· 설계도 단계로 넘어가도 남은 시안 기회는 그대로 유지됩니다.',
+      '· 설계도를 확정하면 앞 단계로 되돌릴 수 없습니다.',
+    ].join('\n'),
   },
 ];
 export const ART_STYLES = (['ghibli', 'disney', 'realistic'] as const).map((key, index) => ({
@@ -115,6 +131,16 @@ export function createSessionRecord(): MockSession {
   db.sessions[s.sessionId] = s;
   return s;
 }
+/*
+  백엔드 app/papercraft 가 쓰는 실제 치수.
+  장면은 4:3 으로 약 162.67 x 122mm, 밑판은 21:9 로 약 162.67 x 69.71mm.
+  지지대는 높이 60mm 를 넘는 조각에만 붙는다.
+*/
+const SCENE_WIDTH_MM = 162.67;
+const SCENE_HEIGHT_MM = 122;
+const BASE_HEIGHT_MM = 69.71;
+const SUPPORT_MIN_HEIGHT_MM = 60;
+
 const DURATION: Record<JobKind, number> = { draft: 7000, blueprint: 9000, final: 3000 };
 export function createJob(
   s: MockSession,
@@ -140,6 +166,7 @@ export function createJob(
     targetLayer,
     editText,
     blueprintId,
+    draftId: s.drafts.find((draft) => draft.selected)?.draftId,
   };
   db.jobs[job.jobId] = job;
   s.activeJobId = job.jobId;
@@ -147,7 +174,7 @@ export function createJob(
 }
 
 export function tickJob(job: MockJob) {
-  if (job.status === 'succeeded' || job.status === 'failed') return;
+  if (job.status === 'succeeded' || job.status === 'failed' || job.status === 'cancelled') return;
   const s = db.sessions[job.sessionId];
   if (!s) return;
   const ratio = Math.min(1, (Date.now() - job.startedAt) / job.durationMs);
@@ -182,7 +209,7 @@ export function tickJob(job: MockJob) {
     db.hashes[job.hash] = draft.draftId;
   } else if (job.kind === 'blueprint') {
     const no = s.blueprints.length + 1;
-    const previous = s.blueprints.at(-1);
+    const previous = s.blueprints.find((bp) => bp.blueprintId === job.sourceBlueprintId);
     const layers = Array.from({ length: job.input.layerCount }, (_, index) => {
       const old = previous?.layers[index];
       if (old && job.targetLayer !== null && index !== job.targetLayer) return structuredClone(old);
@@ -192,12 +219,15 @@ export function tickJob(job: MockJob) {
           : index === job.input.layerCount - 1
             ? ('back' as const)
             : ('mid' as const);
+      const heightMm = role === 'base' ? BASE_HEIGHT_MM : SCENE_HEIGHT_MM;
       return {
         index,
         role,
-        widthMm: 200,
-        heightMm: role === 'base' ? 86 : 148,
-        needsSupport: role !== 'base',
+        widthMm: SCENE_WIDTH_MM,
+        heightMm,
+        needsSupport: role === 'mid' && heightMm > SUPPORT_MIN_HEIGHT_MM,
+        hasWings: role === 'back',
+        warnings: [],
         imageUrl: placeholderImage({
           label: `${index + 1}번 레이어`,
           sub: job.editText || `설계도 ${no}`,
@@ -215,13 +245,14 @@ export function tickJob(job: MockJob) {
         bg: '#f1ecf7',
       }),
       layers,
-      supports: layers.length + 2,
+      supports: layers.filter((layer) => layer.needsSupport).length,
       sheetCount: layers.length >= 5 ? 4 : 3,
     };
     s.blueprints.push(bp);
     s.state = 'blueprinting';
     job.result = bp;
     db.hashes[job.hash] = bp.blueprintId;
+    db.blueprintSource[bp.blueprintId] = `${job.draftId ?? ''}:${layers.length}`;
   } else {
     s.state = 'done';
     job.result = {

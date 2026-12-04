@@ -3,13 +3,14 @@ import type {
   Blueprint,
   BlueprintCreateRequest,
   BlueprintCreateResponse,
+  BlueprintConfirmResponse,
   Draft,
   DraftCreateRequest,
   DraftCreateResponse,
   FinalMeta,
 } from '@/types/api';
 
-export const createDraft = (sid: string, body: DraftCreateRequest) =>
+export const createDraft = (sid: string, body: DraftCreateRequest = {}) =>
   client
     .post<DraftCreateResponse>(`/sessions/${sid}/diorama/drafts`, body, withIdempotencyKey())
     .then((r) => r.data);
@@ -34,7 +35,7 @@ export const listBlueprints = (sid: string) =>
 
 export const confirmBlueprint = (sid: string, blueprintId: string) =>
   client
-    .post<{ jobId: string }>(
+    .post<BlueprintConfirmResponse>(
       `/sessions/${sid}/diorama/blueprints/${blueprintId}/confirm`,
       { confirmed: true },
       withIdempotencyKey(),

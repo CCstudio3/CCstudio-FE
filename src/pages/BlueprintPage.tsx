@@ -69,6 +69,7 @@ export default function BlueprintPage() {
   if (!snapshot.program || !snapshot.acknowledged.beforeBlueprint || snapshot.drafts.length === 0)
     return <Navigate to={ROUTES.main} replace />;
   const current = blueprints.find((bp) => bp.no === selectedNo) ?? blueprints.at(-1) ?? null;
+  const warnedLayers = current?.layers.filter((item) => (item.warnings?.length ?? 0) > 0) ?? [];
   const generating = !!activeJobId;
   const busy = generating || pending || loading || loadError;
   const layer = current?.layers.find((item) => item.index === targetLayer);
@@ -173,7 +174,17 @@ export default function BlueprintPage() {
                   {layer && (
                     <p className="text-sm text-ink-soft">
                       {layer.widthMm} × {layer.heightMm}mm ·{' '}
-                      {layer.needsSupport ? '지지대가 필요해요' : '지지대 없이 만들어요'}
+                      {layer.hasWings
+                        ? '양옆 날개를 접어서 세워요'
+                        : layer.needsSupport
+                          ? '지지대가 필요해요'
+                          : '지지대 없이 만들어요'}
+                    </p>
+                  )}
+                  {warnedLayers.length > 0 && (
+                    <p role="status" className="mt-2 text-sm text-ink-soft">
+                      {warnedLayers.map((item) => `${item.index + 1}번`).join(', ')} 레이어의 제작
+                      규격을 확인해주세요. 필요하면 해당 레이어를 선택해 다시 만들 수 있어요.
                     </p>
                   )}
                 </fieldset>

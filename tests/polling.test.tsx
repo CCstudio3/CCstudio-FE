@@ -93,4 +93,22 @@ describe('job polling', () => {
     expect(getJob).toHaveBeenCalledTimes(1);
     expect(result.current.error).toBe('expired');
   });
+  it.each([null, { code: 'JOB_CANCELLED', message: 'reset by staff' }] as const)(
+    'stops on cancellation and lets the session refresh even when error is %j',
+    async (error) => {
+      vi.mocked(getJob).mockResolvedValue({ ...running, status: 'cancelled', error });
+      const onFailed = vi.fn();
+      const onSucceeded = vi.fn();
+      renderHook(() => useJobPolling('job-1', { onFailed, onSucceeded }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10000);
+      });
+      expect(getJob).toHaveBeenCalledTimes(1);
+      expect(onFailed).toHaveBeenCalledExactlyOnceWith({
+        code: 'JOB_CANCELLED',
+        message: error?.message ?? '작업이 취소되었어요. 직원에게 말씀해주세요.',
+      });
+      expect(onSucceeded).not.toHaveBeenCalled();
+    },
+  );
 });

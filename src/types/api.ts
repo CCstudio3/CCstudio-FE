@@ -5,9 +5,9 @@ type Schema = components['schemas'];
 // 백엔드의 str/int 중 UI에서 선택 가능한 값만 좁힌다.
 export type ProgramId = 'paper-diorama' | 'paper-doll' | 'my-song' | 'my-video';
 export type ArtStyle = 'ghibli' | 'disney' | 'realistic';
-export type LayerCount = 3 | 4 | 5;
-export type SessionState = 'created' | 'drafting' | 'blueprinting' | 'finalizing' | 'done';
-export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
+export type LayerCount = Schema['DioramaInputSchema']['layerCount'];
+export type SessionState = Schema['SessionState']['state'];
+export type JobStatus = Schema['JobStatus']['status'];
 export type JobKind = 'draft' | 'blueprint' | 'final';
 export type QuotaKind = 'draft' | 'blueprint';
 export type AckKey = 'intro' | 'beforeBlueprint';
@@ -47,17 +47,13 @@ export type Job<TResult = unknown> = Omit<Schema['JobStatus'], 'status' | 'resul
   result: TResult | null;
   error: { code: ErrorCode; message: string } | null;
 };
-export type DraftCreateRequest = Schema['DraftCreateRequest'];
+// 백엔드는 전달한 입력 필드만 현재 입력에 반영하므로 전부 선택 항목이다.
+export type DraftCreateRequest = Partial<Schema['DraftCreateRequest']>;
 export type DraftCreateResponse = Omit<Schema['DraftCreateResponse'], 'draft'> & {
   draft?: Draft | null;
 };
-// 이 응답은 백엔드가 dict로 반환해 OpenAPI에 응답 모델이 없다.
-export interface BlueprintCreateResponse {
-  jobId: string | null;
-  blueprintNo: number;
-  reused: boolean;
-  quota: Quota;
-}
+export type BlueprintCreateResponse = Schema['BlueprintCreateResponse'];
+export type BlueprintConfirmResponse = Schema['BlueprintConfirmResponse'];
 export type BlueprintCreateRequest = Schema['BlueprintCreateRequest'];
 export type FinalMeta = Schema['FinalMeta'];
 export type AdminAuthResponse = Schema['AdminAuthResponse'];

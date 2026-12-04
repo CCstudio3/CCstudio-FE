@@ -23,6 +23,7 @@ async function start() {
   const created = await request(sessions.createSession());
   setSessionId(created.sessionId);
   await request(sessions.selectProgram(created.sessionId, 'paper-diorama'));
+  await request(sessions.acknowledge(created.sessionId, 'intro'));
   await request(
     sessions.saveDioramaInput(created.sessionId, {
       referenceAssetId: null,
@@ -39,7 +40,15 @@ beforeEach(() => {
   localStorage.clear();
   setSessionId(null);
   setAdminToken(null);
-  Object.assign(db, { sessions: {}, jobs: {}, assets: {}, hashes: {}, idempotency: {}, seq: 0 });
+  Object.assign(db, {
+    sessions: {},
+    jobs: {},
+    assets: {},
+    hashes: {},
+    blueprintSource: {},
+    idempotency: {},
+    seq: 0,
+  });
   client.defaults.adapter = mockAdapter;
 });
 afterEach(() => vi.useRealTimers());
@@ -50,7 +59,7 @@ describe('backend response contract', () => {
     expect(programs[0]).toMatchObject({
       key: 'paper-diorama',
       title: '종이 디오라마',
-      price: 15000,
+      price: 22000,
     });
     const sid = await start();
     await expect(request(sessions.selectProgram(sid, 'my-song'))).rejects.toMatchObject({
@@ -76,12 +85,16 @@ describe('backend response contract', () => {
     await vi.advanceTimersByTimeAsync(9000);
     await request(getJob(bp.data.jobId));
     const blueprints = await request(diorama.listBlueprints(sid));
-    expect(blueprints[0].layers[0]).toMatchObject({
-      widthMm: 200,
-      heightMm: 86,
-      needsSupport: false,
-    });
+    expect(blueprints[0].layers[0].widthMm).toBeCloseTo(162.67, 2);
+    expect(blueprints[0].layers[0].heightMm).toBeCloseTo(69.71, 2);
+    expect(blueprints[0].layers[0].needsSupport).toBe(false);
     expect(blueprints[0].layers[1].imageUrl).toContain('data:image/svg+xml');
+    expect(blueprints[0].layers[2]).toMatchObject({
+      role: 'back',
+      hasWings: true,
+      needsSupport: false,
+      warnings: [],
+    });
     const state = await request(sessions.getSession(sid));
     expect(state.blueprints[0]).not.toHaveProperty('layers');
     const final = await request(diorama.confirmBlueprint(sid, blueprints[0].blueprintId));
@@ -96,6 +109,63 @@ describe('backend response contract', () => {
     const pdf = await request(diorama.downloadFinal(sid));
     expect(pdf.type).toBe('application/pdf');
     expect((await request(sessions.getSession(sid))).activeJobId).toBeNull();
+    await expect(request(sessions.selectProgram(sid, 'paper-diorama'))).rejects.toMatchObject({
+      code: 'SESSION_LOCKED',
+    });
+  });
+  it('requires program and intro acknowledgement before a draft, and merges only supplied fields', async () => {
+    const { sessionId: sid } = await request(sessions.createSession());
+    setSessionId(sid);
+    await expect(request(diorama.createDraft(sid, { artStyle: 'ghibli' }))).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await request(sessions.selectProgram(sid, 'paper-diorama'));
+    await expect(request(diorama.createDraft(sid, { artStyle: 'ghibli' }))).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await request(sessions.acknowledge(sid, 'intro'));
+    await request(diorama.createDraft(sid, { artStyle: 'disney', decoration: 'sea' }));
+    expect((await request(sessions.getSession(sid))).input).toMatchObject({
+      artStyle: 'disney',
+      decoration: 'sea',
+      extraRequest: '',
+      layerCount: 3,
+    });
+    await vi.advanceTimersByTimeAsync(7000);
+    await request(diorama.createDraft(sid, { extraRequest: 'tree', includeExtraRequest: true }));
+    expect((await request(sessions.getSession(sid))).input).toMatchObject({
+      artStyle: 'disney',
+      decoration: 'sea',
+      extraRequest: 'tree',
+    });
+  });
+  it('requires acknowledgement, a compatible source for layer edits, and explicit confirmation', async () => {
+    const sid = await start();
+    await request(diorama.createDraft(sid));
+    await vi.advanceTimersByTimeAsync(7000);
+    const full = { targetLayer: null, layerEditText: '', acknowledged: false };
+    await expect(request(diorama.createBlueprint(sid, full))).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await expect(
+      request(diorama.createBlueprint(sid, { ...full, targetLayer: 0, acknowledged: true })),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await request(diorama.createBlueprint(sid, { ...full, acknowledged: true }));
+    await vi.advanceTimersByTimeAsync(9000);
+    const [blueprint] = await request(diorama.listBlueprints(sid));
+    const url = `/sessions/${sid}/diorama/blueprints/${blueprint.blueprintId}/confirm`;
+    await expect(request(client.post(url))).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(request(client.post(url, { confirmed: false }))).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await request(diorama.createDraft(sid, { decoration: 'another scene' }));
+    await vi.advanceTimersByTimeAsync(7000);
+    const drafts = await request(diorama.listDrafts(sid));
+    await request(diorama.selectDraft(sid, drafts[1].draftId));
+    await expect(
+      request(diorama.createBlueprint(sid, { ...full, targetLayer: 1 })),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect((await request(sessions.getSession(sid))).quotas.blueprint.used).toBe(1);
   });
   it('requires admin authentication and replaces a reset session', async () => {
     const sid = await start();
