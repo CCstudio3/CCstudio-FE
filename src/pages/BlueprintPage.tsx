@@ -114,7 +114,7 @@ export default function BlueprintPage() {
         }
       />
       <main className="flex-1 min-h-0 flex">
-        <Container size="wide" className="flex-1 min-h-0 py-5 grid grid-cols-2 gap-6">
+        <Container size="wide" className="workspace-layout flex-1 min-h-0">
           <Panel>
             {generating ? (
               <>

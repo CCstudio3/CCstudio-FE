@@ -78,10 +78,12 @@ export default function ProgramSelectPage() {
     <>
       <AppHeader />
 
-      <main className="flex-1 min-h-0 flex">
-        <Container size="wide" className="flex-1 min-h-0 flex flex-col justify-center py-8">
+      <main className="flex-1 min-h-0 overflow-y-auto">
+        <Container size="wide" className="program-select-layout min-h-full">
           <div className="text-center shrink-0">
-            <h1 className="text-[32px] font-bold leading-tight">무엇을 만들어볼까요?</h1>
+            <h1 className="text-3xl sm:text-[36px] font-bold leading-tight">
+              무엇을 만들어볼까요?
+            </h1>
             <p className="mt-2 text-ink-soft">만들고 싶은 프로그램을 하나 골라주세요.</p>
           </div>
           {catalogError && (
@@ -98,21 +100,25 @@ export default function ProgramSelectPage() {
             </p>
           )}
 
-          {/* 노트북 가로에서는 4개가 한 줄에 들어간다. 세로 스크롤을 만들지 않는 배치. */}
-          <div className="mt-8 grid grid-cols-2 xl:grid-cols-4 gap-5">
+          <div className="mt-10 2xl:mt-12 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 2xl:gap-6">
             {programs.map((program) => (
               <button
                 key={program.key}
                 disabled={pending}
                 onClick={() => void run(() => pick(program))}
-                className="group flex flex-col text-left rounded-[var(--radius-card)] bg-card
-                  border border-line p-6 shadow-[0_2px_14px_rgba(60,34,80,0.04)]
+                className="program-card group flex flex-col text-left rounded-[var(--radius-card)] bg-card
+                  border border-line p-6 2xl:p-8 shadow-[0_2px_14px_rgba(60,34,80,0.04)]
                   transition-all hover:-translate-y-0.5 hover:border-brand-light
                   hover:shadow-[0_10px_26px_rgba(126,63,212,0.13)]
                   active:translate-y-0 active:border-brand"
               >
-                <h2 className="text-xl font-bold">{program.title}</h2>
-                <p className="mt-5 font-bold text-brand">{program.price.toLocaleString()}원</p>
+                <h2 className="text-[22px] 2xl:text-2xl font-bold">{program.title}</h2>
+                <p className="mt-5 min-h-14 break-keep text-base leading-7 text-ink-soft">
+                  {program.description ?? ''}
+                </p>
+                <p className="mt-auto pt-10 text-xl font-bold text-brand">
+                  {program.price.toLocaleString()}원
+                </p>
               </button>
             ))}
           </div>

@@ -1,4 +1,5 @@
 import type { BlueprintLayer } from '@/types/api';
+import SelectionButton from '@/components/common/SelectionButton';
 
 interface BlueprintLayerTabsProps {
   layers: BlueprintLayer[];
@@ -19,26 +20,17 @@ export default function BlueprintLayerTabs({
 }: BlueprintLayerTabsProps) {
   return (
     <div className="flex gap-2 flex-wrap">
-      <button
-        onClick={() => onSelect(null)}
-        aria-pressed={selectedIndex === null}
-        className={`h-11 px-4 rounded-xl border-2 text-sm font-semibold ${
-          selectedIndex === null ? 'border-brand bg-brand-soft' : 'border-line'
-        }`}
-      >
+      <SelectionButton onClick={() => onSelect(null)} selected={selectedIndex === null}>
         전체
-      </button>
+      </SelectionButton>
       {layers.map((layer) => (
-        <button
+        <SelectionButton
           key={layer.index}
           onClick={() => onSelect(layer.index)}
-          aria-pressed={selectedIndex === layer.index}
-          className={`h-11 px-4 rounded-xl border-2 text-sm font-semibold ${
-            selectedIndex === layer.index ? 'border-brand bg-brand-soft' : 'border-line'
-          }`}
+          selected={selectedIndex === layer.index}
         >
           {layer.index + 1}번 · {ROLE_LABEL[layer.role]}
-        </button>
+        </SelectionButton>
       ))}
     </div>
   );
