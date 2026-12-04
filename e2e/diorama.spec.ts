@@ -37,6 +37,9 @@ test('complete mock workflow, navigation persistence, layers and authenticated d
   await page.getByRole('button', { name: '2번 · 중간' }).click();
   await expect(page.getByRole('img', { name: '2번 레이어', exact: true })).toBeVisible();
   await expect(page.getByText('지지대가 필요해요', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: '3번 · 뒷판' }).click();
+  await expect(page.getByText('양옆 날개를 접어서 세워요', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: '2번 · 중간' }).click();
   await page.getByLabel('고치고 싶은 부분').fill('나무를 더 크게');
   await page.getByRole('button', { name: /설계도 다시 생성/ }).click();
   await expect(page.getByRole('button', { name: '이 설계도로 확정' })).toBeEnabled({
@@ -54,6 +57,10 @@ test('complete mock workflow, navigation persistence, layers and authenticated d
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '설계도 다운로드', exact: true }).click();
   expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
+  await page.getByRole('button', { name: '처음 화면으로', exact: true }).click();
+  await page.getByRole('button', { name: /종이 디오라마/ }).click();
+  await expect(page).toHaveURL(/\/diorama\/download$/);
+  await expect(page.getByRole('button', { name: '설계도 다운로드', exact: true })).toBeEnabled();
   await page.goto('/diorama');
   await expect(page).toHaveURL(/\/diorama\/download$/);
   expect(errors).toEqual([]);
