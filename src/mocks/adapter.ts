@@ -128,7 +128,9 @@ const routes: Array<[string, RegExp, number, Handler]> = [
       const program = body<{ program: string }>(c).program;
       if (!PROGRAMS.some((item) => item.key === program)) throw new MockFail('INVALID_INPUT', 400);
       if (program !== 'paper-diorama') throw new MockFail('PROGRAM_NOT_AVAILABLE', 501);
-      session(sid).program = program;
+      const s = session(sid);
+      editable(s);
+      s.program = program;
       return null;
     },
   ],
@@ -206,8 +208,21 @@ const routes: Array<[string, RegExp, number, Handler]> = [
     (c, [sid]) => {
       const s = session(sid);
       idle(s);
+      if (!s.program) throw new MockFail('INVALID_INPUT', 400, '프로그램을 먼저 선택해주세요.');
+      if (!s.acknowledged.intro)
+        throw new MockFail('INVALID_INPUT', 400, '시작 전 안내를 확인해주세요.');
+      const { includeExtraRequest: include, ...patch } = body<DraftCreateRequest>(c);
+      // 백엔드와 동일하게 전달한 입력 필드만 현재 입력에 반영한 뒤 생성한다.
+      const merged = { ...s.input, ...patch } as DioramaInput;
+      if (
+        (merged.artStyle !== null && !ART_STYLES.some((style) => style.key === merged.artStyle)) ||
+        ![3, 4, 5].includes(merged.layerCount) ||
+        merged.decoration.length > 300 ||
+        merged.extraRequest.length > 300
+      )
+        throw new MockFail('INVALID_INPUT', 400);
+      s.input = merged;
       if (!s.input.artStyle) throw new MockFail('INVALID_INPUT', 400);
-      const include = body<DraftCreateRequest>(c).includeExtraRequest;
       const hash = JSON.stringify([
         'draft',
         sid,
@@ -265,6 +280,18 @@ const routes: Array<[string, RegExp, number, Handler]> = [
         (request.layerEditText?.length ?? 0) > 300
       )
         throw new MockFail('INVALID_INPUT', 400);
+      // acknowledged: true 를 보내거나, 저장된 beforeBlueprint 확인 기록이 있어야 한다.
+      if (request.acknowledged !== true && !s.acknowledged.beforeBlueprint)
+        throw new MockFail('INVALID_INPUT', 400, '설계도 안내를 확인해주세요.');
+      // 부분 수정은 같은 시안·레이어 수의 최신 설계도를 복사한다.
+      const previous = [...s.blueprints]
+        .reverse()
+        .find(
+          (bp) =>
+            db.blueprintSource[bp.blueprintId] === `${selected.draftId}:${s.input.layerCount}`,
+        );
+      if (target !== null && !previous)
+        throw new MockFail('INVALID_INPUT', 400, '부분 수정할 설계도가 없습니다.');
       const hash = JSON.stringify([
         'blueprint',
         sid,
@@ -272,6 +299,7 @@ const routes: Array<[string, RegExp, number, Handler]> = [
         s.input.layerCount,
         target,
         request.layerEditText ?? '',
+        target === null ? null : previous?.layers.filter((layer) => layer.index !== target),
       ]);
       const existing = s.blueprints.find((bp) => bp.blueprintId === db.hashes[hash]);
       if (existing)
@@ -281,6 +309,7 @@ const routes: Array<[string, RegExp, number, Handler]> = [
       s.quotas.blueprint.used++;
       s.state = 'blueprinting';
       const job = createJob(s, 'blueprint', hash, target, request.layerEditText ?? '');
+      job.sourceBlueprintId = previous?.blueprintId;
       return {
         jobId: job.jobId,
         blueprintNo: s.blueprints.length + 1,
@@ -299,11 +328,12 @@ const routes: Array<[string, RegExp, number, Handler]> = [
     'POST',
     /^\/sessions\/([^/]+)\/diorama\/blueprints\/([^/]+)\/confirm$/,
     202,
-    (_c, [sid, id]) => {
+    (c, [sid, id]) => {
       const s = session(sid);
       idle(s);
-      if (!s.blueprints.some((bp) => bp.blueprintId === id))
-        throw new MockFail('SESSION_NOT_FOUND', 404);
+      if (body<{ confirmed?: boolean }>(c).confirmed !== true)
+        throw new MockFail('INVALID_INPUT', 400, '확정을 명시해야 합니다.');
+      if (!s.blueprints.some((bp) => bp.blueprintId === id)) throw new MockFail('NOT_FOUND', 404);
       s.state = 'finalizing';
       return { jobId: createJob(s, 'final', '', null, '', id).jobId, blueprintId: id };
     },
@@ -366,11 +396,19 @@ const routes: Array<[string, RegExp, number, Handler]> = [
     /^\/admin\/sessions\/([^/]+)\/grants$/,
     200,
     (c, [sid]) => {
-      const { kind, amount } = body<{ kind: 'draft' | 'blueprint'; amount: number }>(c);
-      if (!['draft', 'blueprint'].includes(kind) || !Number.isInteger(amount) || amount < 1)
-        throw new MockFail('INVALID_INPUT', 400);
+      const payload = body<
+        | { kind: 'draft' | 'blueprint'; amount?: number }
+        | Array<{ kind: 'draft' | 'blueprint'; amount?: number }>
+      >(c);
+      const items = Array.isArray(payload) ? payload : [payload];
+      const invalid = items.some(
+        ({ kind, amount = 1 }) =>
+          !['draft', 'blueprint'].includes(kind) || !Number.isInteger(amount) || amount < 1,
+      );
+      // 한 항목이라도 잘못되면 전체를 적용하지 않는다.
+      if (!items.length || invalid) throw new MockFail('INVALID_INPUT', 400);
       const s = session(sid);
-      s.quotas[kind].limit += amount;
+      for (const { kind, amount = 1 } of items) s.quotas[kind].limit += amount;
       return { quotas: s.quotas };
     },
   ],
