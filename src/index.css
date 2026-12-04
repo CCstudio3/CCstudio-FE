@@ -1,0 +1,73 @@
+@import 'tailwindcss';
+
+/*
+  크크 스튜디오 브랜드 팔레트.
+  로고에서 뽑은 값이다. 색은 전부 여기서만 정의하고,
+  컴포넌트에서는 bg-surface / text-ink 처럼 토큰 이름으로만 쓴다.
+*/
+@theme {
+  /* 면 */
+  --color-surface: #fbfafc; /* 키오스크 본문 바탕 */
+  --color-surface-deep: #f1ecf7; /* 바깥 여백 · 비활성 영역 */
+  --color-card: #ffffff;
+
+  /* 글자 */
+  --color-ink: #3c2250; /* 로고의 진한 자주 */
+  --color-ink-soft: #7b6c88;
+
+  /* 선 */
+  --color-line: #e4dbef;
+
+  /* 브랜드 보라 */
+  --color-brand: #7e3fd4;
+  --color-brand-dark: #5f2ba8;
+  --color-brand-light: #a981e3; /* 로고의 궤도 링 */
+  --color-brand-soft: #f2e9fd;
+
+  /* 포인트 */
+  --color-accent: #f4855c; /* 로고의 주황 반짝임 */
+  --color-cream: #fbe0ac; /* 로고의 전등 불빛 */
+  --color-danger: #d4453f;
+
+  --radius-card: 20px;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-surface-deep);
+  color: var(--color-ink);
+  font-family:
+    'Pretendard',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    'Noto Sans KR',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+/* 키오스크: 손님이 텍스트를 길게 눌러 선택하는 일을 막는다. 입력창은 예외. */
+body {
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+input,
+textarea {
+  user-select: text;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-brand);
+  outline-offset: 3px;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}

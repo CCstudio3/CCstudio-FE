@@ -1,0 +1,68 @@
+import { Outlet } from 'react-router-dom';
+import KioskFrame from './KioskFrame';
+import ToastHost from '@/components/common/ToastHost';
+import { useSessionBootstrap } from '@/hooks/useSessionBootstrap';
+import { useDebouncedInputSave } from '@/hooks/useDebouncedInputSave';
+import { useJobPolling } from '@/hooks/useJobPolling';
+import { useSessionStore } from '@/store/session';
+import { toast } from '@/store/toast';
+import TouchButton from '@/components/common/TouchButton';
+
+export default function AppLayout() {
+  const snapshot = useSessionBootstrap();
+  const bootError = useSessionStore((s) => s.bootError);
+  const bootstrap = useSessionStore((s) => s.bootstrap);
+  const saveError = useSessionStore((s) => s.saveError);
+  const saveInput = useSessionStore((s) => s.saveInput);
+  const refresh = useSessionStore((s) => s.refresh);
+  useDebouncedInputSave();
+  const sid = snapshot?.sessionId;
+  const polling = useJobPolling(snapshot?.activeJobId ?? null, {
+    onSucceeded: async () => {
+      if (useSessionStore.getState().snapshot?.sessionId === sid) await refresh();
+    },
+    onFailed: async (error) => {
+      if (useSessionStore.getState().snapshot?.sessionId !== sid) return;
+      toast.error(error.message);
+      await refresh();
+    },
+  });
+
+  return (
+    <KioskFrame>
+      {snapshot ? (
+        <>
+          {saveError && (
+            <div
+              role="alert"
+              className="shrink-0 flex items-center justify-center gap-3 p-2 bg-brand-soft text-sm"
+            >
+              <span>입력을 저장하지 못했어요. {saveError}</span>
+              <TouchButton variant="secondary" onClick={() => void saveInput().catch(() => {})}>
+                저장 재시도
+              </TouchButton>
+            </div>
+          )}
+          {polling.error && (
+            <div
+              role="alert"
+              className="shrink-0 flex items-center justify-center gap-3 p-2 bg-brand-soft text-sm"
+            >
+              <span>작업 상태를 확인하지 못했어요. {polling.error}</span>
+              <TouchButton variant="secondary" onClick={polling.retry}>
+                상태 다시 확인
+              </TouchButton>
+            </div>
+          )}
+          <Outlet context={polling} />
+        </>
+      ) : (
+        <div className="flex-1 flex flex-col items-center justify-center gap-4 text-ink-soft">
+          <p role={bootError ? 'alert' : 'status'}>{bootError ?? '준비하고 있어요…'}</p>
+          {bootError && <TouchButton onClick={() => void bootstrap()}>다시 시도</TouchButton>}
+        </div>
+      )}
+      <ToastHost />
+    </KioskFrame>
+  );
+}
