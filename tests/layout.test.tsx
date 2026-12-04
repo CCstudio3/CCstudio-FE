@@ -1,0 +1,119 @@
+import { StrictMode } from 'react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import AppLayout from '@/components/layout/AppLayout';
+import { useDebouncedInputSave } from '@/hooks/useDebouncedInputSave';
+import { useAsyncAction } from '@/hooks/useAsyncAction';
+import { useSessionStore } from '@/store/session';
+import { ApiError, setSessionId } from '@/api/client';
+import * as sessions from '@/api/sessions';
+import type { SessionSnapshot } from '@/types/api';
+
+vi.mock('@/api/sessions', () => ({
+  getSession: vi.fn(),
+  createSession: vi.fn(),
+  saveDioramaInput: vi.fn(),
+}));
+const snapshot: SessionSnapshot = {
+  sessionId: 'layout-session',
+  program: null,
+  state: 'created',
+  activeJobId: null,
+  input: {
+    referenceAssetId: null,
+    artStyle: null,
+    decoration: '',
+    extraRequest: '',
+    layerCount: 3,
+  },
+  drafts: [],
+  blueprints: [],
+  acknowledged: { intro: false, beforeBlueprint: false },
+  quotas: { draft: { used: 0, limit: 3 }, blueprint: { used: 0, limit: 3 } },
+};
+beforeEach(() => {
+  vi.resetAllMocks();
+  localStorage.clear();
+  setSessionId(snapshot.sessionId);
+  useSessionStore.setState(useSessionStore.getInitialState(), true);
+  vi.mocked(sessions.getSession).mockResolvedValue(structuredClone(snapshot));
+  vi.mocked(sessions.saveDioramaInput).mockResolvedValue(undefined);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+it('renders bootstrap failure and lets the user recover', async () => {
+  vi.mocked(sessions.getSession).mockRejectedValueOnce(new ApiError('NETWORK_ERROR', 'offline', 0));
+  const router = createMemoryRouter([
+    { element: <AppLayout />, children: [{ path: '/', element: <p>session loaded</p> }] },
+  ]);
+  render(<RouterProvider router={router} />);
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'offline');
+  fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+  expect(await screen.findByText('session loaded')).toBeTruthy();
+});
+
+it('does not PUT initial input under StrictMode and debounces real changes', async () => {
+  vi.useFakeTimers();
+  useSessionStore.setState({ snapshot: structuredClone(snapshot) });
+  renderHook(() => useDebouncedInputSave(), { wrapper: StrictMode });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(600);
+  });
+  expect(sessions.saveDioramaInput).not.toHaveBeenCalled();
+  act(() => {
+    useSessionStore.getState().patchInput({ decoration: 'first' });
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(300);
+  });
+  act(() => {
+    useSessionStore.getState().patchInput({ decoration: 'latest' });
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  expect(sessions.saveDioramaInput).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(sessions.saveDioramaInput).mock.calls[0][1].decoration).toBe('latest');
+});
+
+it('blocks a second click before React has rerendered', async () => {
+  let finish!: () => void;
+  const action = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const { result } = renderHook(() => useAsyncAction());
+  let first!: Promise<void>;
+  let second!: Promise<void>;
+  act(() => {
+    first = result.current.run(action);
+    second = result.current.run(action);
+  });
+  expect(action).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    finish();
+    await Promise.all([first, second]);
+  });
+  expect(result.current.pending).toBe(false);
+});
+
+it('offers session restart only after the session itself is confirmed missing', async () => {
+  useSessionStore.setState({ snapshot: structuredClone(snapshot) });
+  vi.mocked(sessions.getSession).mockRejectedValueOnce(
+    new ApiError('SESSION_NOT_FOUND', 'expired', 404),
+  );
+  const { result } = renderHook(() => useAsyncAction());
+  await act(async () => {
+    await result.current.run(async () => {
+      throw new ApiError('SESSION_NOT_FOUND', 'expired', 404);
+    });
+  });
+  expect(useSessionStore.getState().snapshot).toBeNull();
+  expect(useSessionStore.getState().bootError).toContain('만료');
+});
