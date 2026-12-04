@@ -60,9 +60,10 @@ export function useJobPolling<TResult = unknown>(
           await callbacks.current.onSucceeded?.(next.result);
           return;
         }
-        if (next.status === 'failed') {
+        if (next.status === 'failed' || next.status === 'cancelled') {
+          const fallbackCode = next.status === 'cancelled' ? 'JOB_CANCELLED' : 'UNKNOWN';
           await callbacks.current.onFailed?.(
-            next.error ?? { code: 'UNKNOWN', message: ERROR_FALLBACK_MESSAGE.UNKNOWN },
+            next.error ?? { code: fallbackCode, message: ERROR_FALLBACK_MESSAGE[fallbackCode] },
           );
           return;
         }
