@@ -674,6 +674,11 @@ export interface components {
              * @default false
              */
             includeExtraRequest: boolean;
+            /**
+             * Basedraftid
+             * @description 수정할 시안 ID. 추가 요청 수정 시 생략하면 선택한 시안을 사용
+             */
+            baseDraftId?: string | null;
         };
         /** DraftCreateResponse */
         DraftCreateResponse: {

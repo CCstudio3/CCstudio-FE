@@ -9,7 +9,11 @@ import * as diorama from '@/api/diorama';
 import * as sessions from '@/api/sessions';
 import type { Blueprint, Draft, SessionSnapshot } from '@/types/api';
 
-vi.mock('@/api/diorama', () => ({ listBlueprints: vi.fn(), createBlueprint: vi.fn() }));
+vi.mock('@/api/diorama', () => ({
+  listBlueprints: vi.fn(),
+  createBlueprint: vi.fn(),
+  selectDraft: vi.fn(),
+}));
 vi.mock('@/api/sessions', () => ({ getSession: vi.fn() }));
 vi.mock('@/hooks/useSessionJob', () => ({ useSessionJob: () => ({ job: null }) }));
 
@@ -103,6 +107,7 @@ beforeEach(() => {
     true,
   );
   vi.mocked(diorama.listBlueprints).mockResolvedValue(structuredClone([blueprint]));
+  vi.mocked(diorama.selectDraft).mockResolvedValue(undefined);
   vi.mocked(diorama.createBlueprint).mockResolvedValue({
     jobId: 'next-job',
     blueprintNo: 2,

@@ -254,7 +254,7 @@ const routes: Array<[string, RegExp, number, Handler]> = [
       if (!s.program) throw new MockFail('INVALID_INPUT', 400, '프로그램을 먼저 선택해주세요.');
       if (!s.acknowledged.intro)
         throw new MockFail('INVALID_INPUT', 400, '시작 전 안내를 확인해주세요.');
-      const { includeExtraRequest: include, ...patch } = body<DraftCreateRequest>(c);
+      const { includeExtraRequest: include, baseDraftId, ...patch } = body<DraftCreateRequest>(c);
       // 백엔드와 동일하게 전달한 입력 필드만 현재 입력에 반영한 뒤 생성한다.
       const merged = { ...s.input, ...patch } as DioramaInput;
       if (
@@ -267,13 +267,37 @@ const routes: Array<[string, RegExp, number, Handler]> = [
         throw new MockFail('INVALID_INPUT', 400);
       s.input = merged;
       if (!s.input.artStyle) throw new MockFail('INVALID_INPUT', 400);
+      if (baseDraftId && !(include && s.input.extraRequest.trim()))
+        throw new MockFail('INVALID_INPUT', 400, '수정할 내용을 추가 요청에 입력해주세요.');
+      const source =
+        include && s.input.extraRequest.trim()
+          ? s.drafts.find((draft) => (baseDraftId ? draft.draftId === baseDraftId : draft.selected))
+          : undefined;
+      if (baseDraftId && !source)
+        throw new MockFail('INVALID_INPUT', 400, '수정할 시안을 찾을 수 없습니다.');
+      if (
+        source &&
+        (source.orientation !== s.input.orientation ||
+          (source.artStyle != null && source.artStyle !== s.input.artStyle))
+      ) {
+        throw new MockFail(
+          'INVALID_INPUT',
+          400,
+          '사진·그림체·방향·꾸미기·레이어 수가 다른 시안은 새로 생성해주세요.',
+        );
+      }
       const hash = JSON.stringify([
         'draft',
         sid,
         { ...s.input, extraRequest: include ? s.input.extraRequest : '' },
+        source?.draftId ?? null,
       ]);
       const existing = s.drafts.find((draft) => draft.draftId === db.hashes[hash]);
-      if (existing)
+      if (existing) {
+        if (source)
+          s.drafts.forEach((draft) => {
+            draft.selected = draft.draftId === existing.draftId;
+          });
         return {
           jobId: null,
           draftNo: existing.no,
@@ -281,9 +305,11 @@ const routes: Array<[string, RegExp, number, Handler]> = [
           quota: s.quotas.draft,
           draft: existing,
         };
+      }
       if (s.quotas.draft.used >= s.quotas.draft.limit) throw new MockFail('QUOTA_EXCEEDED', 409);
       s.quotas.draft.used++;
       const job = createJob(s, 'draft', hash);
+      job.baseDraftId = source?.draftId;
       return {
         jobId: job.jobId,
         draftNo: s.drafts.length + 1,
