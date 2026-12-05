@@ -532,6 +532,11 @@ export interface components {
             /** Targetlayer */
             targetLayer?: number | null;
             /**
+             * Sourceblueprintid
+             * @description 부분 수정의 기준 설계도 ID
+             */
+            sourceBlueprintId?: string | null;
+            /**
              * Layeredittext
              * @default
              */
@@ -592,6 +597,16 @@ export interface components {
              * @description 접착면·날개·지지대·재단선을 포함한 A4별 SVG 도면 URL
              */
             sheetPreviewUrls?: string[];
+            /**
+             * Assembledpreviewurl
+             * @description 출력 조각 크기와 시안의 좌우 위치를 반영한 사선 조립 미리보기
+             */
+            assembledPreviewUrl?: string | null;
+            /**
+             * Explodedpreviewurl
+             * @description 서 있는 레이어 간격을 벌려 구조를 보여주는 사선 미리보기
+             */
+            explodedPreviewUrl?: string | null;
             /** Supports */
             supports: number;
             /** Sheetcount */
