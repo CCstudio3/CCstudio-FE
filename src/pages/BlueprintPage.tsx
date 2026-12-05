@@ -15,6 +15,7 @@ import { useSessionStore } from '@/store/session';
 import { useSessionJob } from '@/hooks/useSessionJob';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import * as dioramaApi from '@/api/diorama';
+import { ApiError } from '@/api/client';
 import { toast } from '@/store/toast';
 import { ROUTES } from '@/paths';
 import type { Blueprint } from '@/types/api';
@@ -103,7 +104,24 @@ export default function BlueprintPage() {
   const store = () => useSessionStore.getState();
   const regenerate = () =>
     run(async () => {
+      if (store().snapshot?.sessionId !== snapshot.sessionId) return;
+      if (current && targetLayer !== null) {
+        const layerCount = current.layerCount;
+        if (layerCount !== 3 && layerCount !== 4 && layerCount !== 5) {
+          throw new ApiError(
+            'INVALID_INPUT',
+            '이전 규격의 설계도예요. 전체를 선택해 다시 만들어주세요.',
+            400,
+          );
+        }
+        store().patchInput({ layerCount });
+      }
       await store().saveInput();
+      if (store().snapshot?.sessionId !== snapshot.sessionId) return;
+      if (current) {
+        await dioramaApi.selectDraft(snapshot.sessionId, current.draftId);
+        if (store().snapshot?.sessionId !== snapshot.sessionId) return;
+      }
       const result = await dioramaApi.createBlueprint(snapshot.sessionId, {
         targetLayer: current ? targetLayer : null,
         layerEditText: editText,
