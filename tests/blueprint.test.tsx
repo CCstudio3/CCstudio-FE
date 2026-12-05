@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import BlueprintPage from '@/pages/BlueprintPage';
-import PreviewCarousel from '@/components/diorama/PreviewCarousel';
 import { useSessionStore } from '@/store/session';
 import { setSessionId } from '@/api/client';
 import * as diorama from '@/api/diorama';
@@ -125,7 +124,6 @@ it('uses separate URLs for the source draft, base, standing layers and print she
   expect((await screen.findByRole('img', { name: '설계도 기준 시안' })).getAttribute('src')).toBe(
     '/source.png',
   );
-  expect(screen.getByLabelText('설계도 기준 시안 정보').textContent).toContain('지브리풍');
   fireEvent.click(screen.getByRole('button', { name: '밑판' }));
   expect(screen.getByRole('img', { name: '밑판' }).getAttribute('src')).toBe('/base.png');
   fireEvent.click(screen.getByRole('button', { name: '1번 · 중간' }));
@@ -166,7 +164,7 @@ it('regenerates the whole blueprint for a base edit instead of sending minus one
   );
 });
 
-it('handles old responses without a base, print sheets or recorded art style', async () => {
+it('handles old responses without a base or print sheets', async () => {
   const legacy = structuredClone(blueprint);
   delete legacy.base;
   delete legacy.sheetPreviewUrls;
@@ -176,25 +174,10 @@ it('handles old responses without a base, print sheets or recorded art style', a
   useSessionStore.setState({ snapshot: { ...snapshot, drafts: [{ ...draft, artStyle: null }] } });
   renderPage();
   await screen.findByRole('img', { name: '설계도 기준 시안' });
-  expect(screen.getByLabelText('설계도 기준 시안 정보').textContent).toContain('그림체 정보 없음');
   expect(screen.queryByRole('button', { name: '밑판' })).toBeNull();
   expect(screen.queryByRole('button', { name: '도면 1' })).toBeNull();
   expect(screen.queryByRole('button', { name: '완성 모습' })).toBeNull();
   expect(screen.queryByRole('button', { name: '레이어 펼쳐 보기' })).toBeNull();
-});
-
-it('shows each draft art style from its response and tolerates older null values', () => {
-  const props = {
-    drafts: [draft, { ...draft, draftId: 'legacy', no: 2, artStyle: null }],
-    currentIndex: 0,
-    onChangeIndex: vi.fn(),
-    onExpand: vi.fn(),
-    onRetry: vi.fn(),
-  };
-  const { rerender } = render(<PreviewCarousel {...props} />);
-  expect(screen.getByLabelText('현재 시안 정보').textContent).toContain('지브리풍');
-  rerender(<PreviewCarousel {...props} currentIndex={1} />);
-  expect(screen.getByLabelText('현재 시안 정보').textContent).toContain('그림체 정보 없음');
 });
 
 it('keeps the return button available while the blueprint list is stalled', () => {

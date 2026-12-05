@@ -10,7 +10,6 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Skeleton from '@/components/common/Skeleton';
 import ProgressBar from '@/components/common/ProgressBar';
 import BlueprintLayerTabs, { type BlueprintView } from '@/components/diorama/BlueprintLayerTabs';
-import { artStyleLabel } from '@/components/diorama/artStyles';
 import TextField from '@/components/diorama/TextField';
 import QuotaButton from '@/components/diorama/QuotaButton';
 import { useSessionStore } from '@/store/session';
@@ -89,7 +88,6 @@ export default function BlueprintPage() {
   const warnedParts = [...(current?.base ? [current.base] : []), ...(current?.layers ?? [])].filter(
     (item) => (item.warnings?.length ?? 0) > 0,
   );
-  const sourceDraft = snapshot.drafts.find((item) => item.draftId === current?.draftId);
   const generating =
     snapshot.state === 'blueprinting' &&
     !!activeJobId &&
@@ -163,7 +161,7 @@ export default function BlueprintPage() {
     });
   return (
     <>
-      <AppHeader title="설계도 선택" right={<StaffCallButton />} />
+      <AppHeader title="종이 디오라마" right={<StaffCallButton />} />
       <PageNavigation
         previous={{ to: ROUTES.main, label: '시안 보기' }}
         next={{ to: ROUTES.download, label: '다운로드', disabled: !completed }}
@@ -197,13 +195,6 @@ export default function BlueprintPage() {
               </div>
             ) : current ? (
               <>
-                <p
-                  className="shrink-0 mb-3 text-sm text-ink-soft"
-                  aria-label="설계도 기준 시안 정보"
-                >
-                  기준 시안{sourceDraft ? ` ${sourceDraft.no}` : ''} ·{' '}
-                  {artStyleLabel(sourceDraft?.artStyle)}
-                </p>
                 {failedImage === imageUrl ? (
                   <div className="flex-1 grid place-content-center gap-3 text-center text-ink-soft">
                     <p>설계도 미리보기를 불러오지 못했어요.</p>
