@@ -13,9 +13,6 @@ test-results/
 playwright-report/
 
 .codex/
-.claude/
 .agents/
 AGENTS.md
-CLAUDE.md
-CLAUDE.local.md
 *.tsbuildinfo
