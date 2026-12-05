@@ -7,7 +7,7 @@ import type { Job } from '@/types/api';
 interface Options<TResult> {
   intervalMs?: number;
   onSucceeded?: (result: TResult | null) => void | Promise<void>;
-  onFailed?: (error: NonNullable<Job['error']>) => void | Promise<void>;
+  onFailed?: (error: NonNullable<Job['error']>, job: Job<TResult>) => void | Promise<void>;
   onError?: (error: unknown) => void | Promise<void>;
 }
 
@@ -72,6 +72,7 @@ export function useJobPolling<TResult = unknown>(
           const fallbackCode = next.status === 'cancelled' ? 'JOB_CANCELLED' : 'UNKNOWN';
           await callbacks.current.onFailed?.(
             next.error ?? { code: fallbackCode, message: ERROR_FALLBACK_MESSAGE[fallbackCode] },
+            next,
           );
           return;
         }

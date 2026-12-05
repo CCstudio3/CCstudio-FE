@@ -1,5 +1,13 @@
 import { StrictMode } from 'react';
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AppLayout from '@/components/layout/AppLayout';
@@ -181,3 +189,39 @@ it('displays the actual job failure message before refreshing the recovered sess
   expect(await screen.findByRole('status')).toHaveProperty('textContent', message);
   expect(useSessionStore.getState().snapshot?.activeJobId).toBeNull();
 });
+
+it.each(['offline', 'pending'] as const)(
+  'unlocks a terminal job before session refresh finishes (%s)',
+  async (refreshState) => {
+    useSessionStore.setState({
+      snapshot: { ...snapshot, state: 'finalizing', activeJobId: 'failed-job' },
+    });
+    const message = '설계도 생성에 실패했어요. 다시 시도해주세요.';
+    vi.mocked(getJob).mockResolvedValue({
+      jobId: 'failed-job',
+      status: 'failed',
+      progress: 45,
+      queuePosition: 0,
+      result: null,
+      error: { code: 'LAYOUT_FAILED', message },
+    });
+    if (refreshState === 'offline') {
+      vi.mocked(sessions.getSession).mockRejectedValue(new ApiError('NETWORK_ERROR', 'offline', 0));
+    } else {
+      vi.mocked(sessions.getSession).mockImplementation(
+        () => new Promise<SessionSnapshot>(() => {}),
+      );
+    }
+    const router = createMemoryRouter([
+      { element: <AppLayout />, children: [{ path: '/', element: <p>session loaded</p> }] },
+    ]);
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByRole('alert', { name: '작업 실패' })).toHaveProperty(
+      'textContent',
+      expect.stringContaining(message),
+    );
+    await waitFor(() => expect(useSessionStore.getState().snapshot?.activeJobId).toBeNull());
+    expect(useSessionStore.getState().snapshot?.state).toBe('blueprinting');
+    expect(getJob).toHaveBeenCalledTimes(1);
+  },
+);

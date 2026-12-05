@@ -104,10 +104,13 @@ describe('job polling', () => {
         await vi.advanceTimersByTimeAsync(10000);
       });
       expect(getJob).toHaveBeenCalledTimes(1);
-      expect(onFailed).toHaveBeenCalledExactlyOnceWith({
-        code: 'JOB_CANCELLED',
-        message: error?.message ?? '작업이 취소되었어요. 직원에게 말씀해주세요.',
-      });
+      expect(onFailed).toHaveBeenCalledExactlyOnceWith(
+        {
+          code: 'JOB_CANCELLED',
+          message: error?.message ?? '작업이 취소되었어요. 직원에게 말씀해주세요.',
+        },
+        { ...running, status: 'cancelled', error },
+      );
       expect(onSucceeded).not.toHaveBeenCalled();
     },
   );
