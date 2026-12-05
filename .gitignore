@@ -18,3 +18,4 @@ playwright-report/
 AGENTS.md
 CLAUDE.md
 CLAUDE.local.md
+*.tsbuildinfo
