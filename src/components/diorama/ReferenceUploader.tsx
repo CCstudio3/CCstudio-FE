@@ -1,8 +1,10 @@
 import { useId, useState } from 'react';
 import { toast } from '@/store/toast';
 import TouchButton from '@/components/common/TouchButton';
+import StepTitle from './StepTitle';
 
 interface ReferenceUploaderProps {
+  step: number;
   previewUrl: string | null;
   uploading?: boolean;
   onPick: (file: File) => void;
@@ -11,6 +13,7 @@ interface ReferenceUploaderProps {
 }
 
 export default function ReferenceUploader({
+  step,
   previewUrl,
   uploading = false,
   onPick,
@@ -31,7 +34,9 @@ export default function ReferenceUploader({
   };
   return (
     <section>
-      <h3 className="text-sm font-bold mb-2">사진 올리기</h3>
+      <h3 className="text-sm font-bold mb-2">
+        <StepTitle step={step}>사진 올리기</StepTitle>
+      </h3>
       {previewUrl ? (
         <div
           className={`relative ${failedPreview === previewUrl ? 'w-full max-w-xs' : 'w-36 h-24'}`}
@@ -87,7 +92,9 @@ export default function ReferenceUploader({
             htmlFor={inputId}
             className={`w-full min-h-24 rounded-xl border-2 border-dashed grid place-items-center p-3 text-sm text-ink-soft cursor-pointer ${dragging ? 'border-brand bg-brand-soft' : 'border-line'}`}
           >
-            {uploading ? '사진을 확인하고 있어요…' : '사진을 끌어다 놓거나 여기를 눌러 골라주세요.'}
+            {uploading
+              ? '사진을 살펴보고 있어요. 잠시만 기다려주세요…'
+              : '여기를 눌러 사진을 고르거나, 사진을 끌어다 놓아주세요.'}
             <input
               id={inputId}
               type="file"
@@ -102,7 +109,9 @@ export default function ReferenceUploader({
           </label>
         </div>
       )}
-      <p className="mt-2 text-xs text-ink-soft">JPG·PNG 사진을 최대 20MB까지 올릴 수 있어요.</p>
+      <p className="mt-2 text-xs text-ink-soft">
+        디오라마로 만들고 싶은 사진 한 장을 올려주세요. JPG·PNG, 20MB까지 올릴 수 있어요.
+      </p>
     </section>
   );
 }

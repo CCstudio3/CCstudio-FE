@@ -1,7 +1,11 @@
 import { useId } from 'react';
+import StepTitle from './StepTitle';
 
 interface TextFieldProps {
   title: string;
+  /** 주면 제목 앞에 단계 번호를 붙인다. */
+  step?: number;
+  tag?: string;
   value: string;
   placeholder?: string;
   maxLength?: number;
@@ -13,6 +17,8 @@ interface TextFieldProps {
 
 export default function TextField({
   title,
+  step,
+  tag,
   value,
   placeholder,
   maxLength = 300,
@@ -25,9 +31,16 @@ export default function TextField({
   return (
     <section>
       <div className="flex items-baseline justify-between mb-2">
-        <label htmlFor={inputId} className="text-sm font-bold">
-          {title}
-        </label>
+        {/* 번호와 태그는 label 밖에 두어 라벨 문구가 제목만 되게 한다. */}
+        <div className="text-sm font-bold">
+          {step === undefined ? (
+            <label htmlFor={inputId}>{title}</label>
+          ) : (
+            <StepTitle step={step} tag={tag} muted={disabled}>
+              <label htmlFor={inputId}>{title}</label>
+            </StepTitle>
+          )}
+        </div>
         <span className="text-xs text-ink-soft">
           {value.length}/{maxLength}
         </span>
@@ -45,7 +58,7 @@ export default function TextField({
           disabled:bg-surface-deep disabled:text-ink-soft placeholder:text-ink-soft/60"
       />
       {hint && (
-        <p id={`${inputId}-hint`} className="mt-1.5 text-xs text-ink-soft">
+        <p id={`${inputId}-hint`} className="mt-2 text-xs text-ink-soft">
           {hint}
         </p>
       )}

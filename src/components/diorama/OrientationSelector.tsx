@@ -1,16 +1,18 @@
 import SelectionButton from '@/components/common/SelectionButton';
+import StepTitle from './StepTitle';
 import type { Orientation } from '@/types/api';
 
 interface OrientationSelectorProps {
+  step: number;
   value: Orientation;
   onChange: (value: Orientation) => void;
 }
 
-export default function OrientationSelector({ value, onChange }: OrientationSelectorProps) {
+export default function OrientationSelector({ step, value, onChange }: OrientationSelectorProps) {
   return (
     <section aria-labelledby="orientation-title">
       <h3 id="orientation-title" className="text-sm font-bold mb-2">
-        시안 방향
+        <StepTitle step={step}>방향 고르기</StepTitle>
       </h3>
       <div className="flex gap-3">
         <SelectionButton
@@ -29,7 +31,7 @@ export default function OrientationSelector({ value, onChange }: OrientationSele
         </SelectionButton>
       </div>
       <p className="mt-2 text-xs text-ink-soft">
-        시안을 가로로 넓게, 또는 세로로 길게 만들 수 있어요.
+        사진을 올리면 사진 모양에 맞춰 골라드려요. 원하면 직접 바꿀 수 있어요.
       </p>
     </section>
   );
