@@ -29,6 +29,19 @@ function writeCache(key: string, value: unknown) {
   }
 }
 
+/*
+  첫 시안 이후 서버 입력의 꾸미기가 비어 돌아올 수 있어,
+  시안 생성에 쓴 꾸미기 문장을 세션별로 따로 남겨 잠긴 칸에 보여준다.
+*/
+const DECORATION_KEY = 'ccstudio.usedDecoration';
+export function rememberDecoration(sid: string, decoration: string) {
+  if (decoration.trim()) writeCache(DECORATION_KEY, { sid, decoration });
+}
+export function rememberedDecoration(sid: string): string {
+  const cached = readCache<{ sid: string; decoration: string }>(DECORATION_KEY);
+  return cached?.sid === sid ? cached.decoration : '';
+}
+
 function restoreReference(
   server: SessionSnapshot,
   input: DioramaInput,
