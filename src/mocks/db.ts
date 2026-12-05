@@ -30,6 +30,7 @@ export interface MockJob extends Job {
   blueprintId?: string;
   draftId?: string;
   sourceBlueprintId?: string;
+  baseDraftId?: string;
 }
 interface MockDb {
   sessions: Record<string, MockSession>;
@@ -265,10 +266,14 @@ export function tickJob(job: MockJob) {
         width: job.input.orientation === 'portrait' ? 150 : 200,
         height: job.input.orientation === 'portrait' ? 200 : 150,
       }),
-      selected: no === 1,
+      selected: no === 1 || !!job.baseDraftId,
       artStyle: job.input.artStyle,
       orientation: job.input.orientation,
     };
+    if (draft.selected)
+      s.drafts.forEach((item) => {
+        item.selected = false;
+      });
     s.drafts.push(draft);
     job.result = draft;
     db.hashes[job.hash] = draft.draftId;

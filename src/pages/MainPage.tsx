@@ -81,9 +81,14 @@ export default function MainPage() {
   const notice = (key: Notice['key']) => catalog?.notices.find((item) => item.key === key);
   const makeDraft = () =>
     run(async () => {
+      const selected = drafts[index];
       await store().saveInput();
+      const latest = store().snapshot;
+      if (latest?.sessionId !== sessionId) return;
+      const includeExtraRequest = !!selected && latest.input.extraRequest.trim().length > 0;
       const result = await dioramaApi.createDraft(sessionId, {
-        includeExtraRequest: drafts.length > 0,
+        includeExtraRequest,
+        ...(includeExtraRequest ? { baseDraftId: selected.draftId } : {}),
       });
       if (store().snapshot?.sessionId !== sessionId) return;
       store().updateSnapshot({
