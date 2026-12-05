@@ -91,7 +91,7 @@ export default function AdminModal({ open, onClose }: AdminModalProps) {
     try {
       const { sessionId } = await adminApi.resetSession(snapshot.sessionId);
       await replaceSession(sessionId);
-      toast.success('초기화했어요.');
+      toast.success('초기화했어요.', 1500);
       setConfirmReset(false);
       close();
     } catch (error) {
