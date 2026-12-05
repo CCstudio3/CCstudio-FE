@@ -167,7 +167,7 @@ export default function MainPage() {
             footer={
               <div className="flex flex-col gap-2.5">
                 <QuotaButton
-                  label="임시 최종본 만들기"
+                  label="시안 만들기"
                   quota={quotas.draft}
                   disabledReason={draftDisabled}
                   onClick={() => void makeDraft()}

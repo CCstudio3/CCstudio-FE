@@ -21,7 +21,7 @@ test('complete mock workflow, navigation persistence, layers and authenticated d
     ),
   });
   await expect(page.getByRole('img', { name: '업로드한 사진' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /임시 최종본 만들기/ })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /시안 만들기/ })).toBeEnabled();
   const portrait = page.getByRole('button', { name: '세로', exact: true });
   const landscape = page.getByRole('button', { name: '가로', exact: true });
   await expect(portrait).toHaveAttribute('aria-pressed', 'true');
@@ -40,7 +40,7 @@ test('complete mock workflow, navigation persistence, layers and authenticated d
   await page.getByRole('button', { name: /종이 디오라마/ }).click();
   await expect(page.getByLabel('꾸미기', { exact: true })).toHaveValue('바다 & 모래 <야자수>');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: /임시 최종본 만들기/ }).click();
+  await page.getByRole('button', { name: /시안 만들기/ }).click();
   await expect(portrait).toBeDisabled();
   await expect(page.getByRole('button', { name: /최종 설계도 생성/ })).toBeEnabled({
     timeout: 15000,
