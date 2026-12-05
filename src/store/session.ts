@@ -1,7 +1,14 @@
 import { create } from 'zustand';
 import { setSessionId, getSessionId, ApiError } from '@/api/client';
 import * as sessionsApi from '@/api/sessions';
-import type { AckKey, Asset, DioramaInput, ProgramId, SessionSnapshot } from '@/types/api';
+import type {
+  AckKey,
+  Asset,
+  DioramaInput,
+  Orientation,
+  ProgramId,
+  SessionSnapshot,
+} from '@/types/api';
 import { errorMessage } from '@/types/errorCodes';
 
 const DRAFT_KEY = 'ccstudio.inputDraft';
@@ -49,6 +56,7 @@ interface SessionStore {
   patchInput: (patch: Partial<DioramaInput>) => void;
   saveInput: () => Promise<void>;
   selectProgram: (program: ProgramId) => Promise<void>;
+  selectOrientation: (orientation: Orientation) => Promise<void>;
   acknowledge: (key: AckKey) => Promise<void>;
   updateSnapshot: (patch: Partial<SessionSnapshot>) => void;
   setReference: (asset: Asset | null) => void;
@@ -85,7 +93,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       const cached = readCache<{ sid: string; input: DioramaInput }>(DRAFT_KEY);
       const editable = snapshot.state !== 'finalizing' && snapshot.state !== 'done';
       const dirty = editable && cached?.sid === snapshot.sessionId && cached.input != null;
-      const input = dirty ? cached.input : snapshot.input;
+      const input = dirty ? { ...snapshot.input, ...cached.input } : snapshot.input;
       if (!dirty) writeCache(DRAFT_KEY, null);
       const asset = readCache<{ sid: string; asset: Asset }>(ASSET_KEY);
       const reference = restoreReference(
@@ -188,6 +196,33 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     await get().saveInput();
     await sessionsApi.selectProgram(sid, program);
     await get().refresh();
+  },
+  selectOrientation: async (orientation) => {
+    const current = get().snapshot;
+    if (
+      !current ||
+      ['finalizing', 'done'].includes(current.state) ||
+      current.input.orientation === orientation
+    )
+      return;
+    const sid = current.sessionId;
+    // 이전 방향이 든 PUT을 먼저 끝내 PATCH 결과를 덮어쓰지 않게 한다.
+    await get().saveInput();
+    if (get().snapshot?.sessionId !== sid) return;
+    const result = await sessionsApi.selectOrientation(sid, orientation);
+    if (get().snapshot?.sessionId !== sid) return;
+    set((state) => {
+      if (!state.snapshot) return {};
+      const input = { ...state.snapshot.input, orientation: result.orientation };
+      const dirty = state.inputVersion !== state.savedVersion;
+      const version = state.inputVersion + 1;
+      writeCache(DRAFT_KEY, dirty ? { sid, input } : null);
+      return {
+        snapshot: { ...state.snapshot, input },
+        inputVersion: version,
+        savedVersion: dirty ? state.savedVersion : version,
+      };
+    });
   },
   acknowledge: async (key) => {
     const sid = get().snapshot?.sessionId;

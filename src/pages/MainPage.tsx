@@ -126,6 +126,7 @@ export default function MainPage() {
         store().setReference(asset);
         store().patchInput({ referenceAssetId: asset.assetId });
         await store().saveInput();
+        await store().selectOrientation(asset.height > asset.width ? 'portrait' : 'landscape');
       } finally {
         setUploading(false);
       }
@@ -202,6 +203,9 @@ export default function MainPage() {
                   onPickFile={(file) => void upload(file)}
                   onRemoveFile={() => void remove()}
                   onRetryReference={() => void run(() => store().refresh())}
+                  onSelectOrientation={(orientation) =>
+                    void run(() => store().selectOrientation(orientation))
+                  }
                 />
                 {input.referenceAssetId && !reference && (
                   <div className="mt-3 text-sm">

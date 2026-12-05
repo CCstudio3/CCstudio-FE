@@ -7,6 +7,7 @@ import * as diorama from '@/api/diorama';
 import * as catalog from '@/api/catalog';
 import { getJob } from '@/api/jobs';
 import * as admin from '@/api/admin';
+import { AxiosError } from 'axios';
 
 async function request<T>(promise: Promise<T>): Promise<T> {
   // catch를 먼저 붙여 가짜 시계 진행 중의 의도된 HTTP 실패도 처리한다.
@@ -31,6 +32,7 @@ async function start() {
       decoration: 'sea & sand <trees>',
       extraRequest: '',
       layerCount: 3,
+      orientation: 'landscape',
     }),
   );
   return created.sessionId;
@@ -53,6 +55,46 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 describe('backend response contract', () => {
+  it('persists direction changes and keeps each blueprint tied to its source draft', async () => {
+    const sid = await start();
+    expect(await request(sessions.selectOrientation(sid, 'portrait'))).toEqual({
+      orientation: 'portrait',
+    });
+    const created = await request(diorama.createDraft(sid));
+    await vi.advanceTimersByTimeAsync(7000);
+    await request(getJob(created.jobId!));
+    const [portrait] = await request(diorama.listDrafts(sid));
+    expect(portrait.orientation).toBe('portrait');
+    await request(sessions.selectOrientation(sid, 'landscape'));
+    const input = (await request(sessions.getSession(sid))).input;
+    await request(sessions.saveDioramaInput(sid, { ...input, artStyle: 'disney' }));
+    const landscapeJob = await request(diorama.createDraft(sid));
+    await vi.advanceTimersByTimeAsync(7000);
+    await request(getJob(landscapeJob.jobId!));
+    const drafts = await request(diorama.listDrafts(sid));
+    expect(drafts.map((draft) => draft.orientation)).toEqual(['portrait', 'landscape']);
+    expect(drafts.map((draft) => draft.artStyle)).toEqual(['ghibli', 'disney']);
+    await request(diorama.selectDraft(sid, portrait.draftId));
+    const generated = await request(
+      diorama.createBlueprint(sid, { acknowledged: true, layerEditText: '' }),
+    );
+    await vi.advanceTimersByTimeAsync(9000);
+    await request(getJob(generated.jobId!));
+    const [blueprint] = await request(diorama.listBlueprints(sid));
+    expect(decodeURIComponent(blueprint.layers[0].imageUrl)).toContain('#dcebe2');
+    expect(blueprint).toMatchObject({ draftId: portrait.draftId, previewUrl: portrait.signedUrl });
+    expect(blueprint.layers[0].widthMm).toBeCloseTo(91.5, 2);
+    const restored = await request(sessions.getSession(sid));
+    expect(restored.input.orientation).toBe('landscape');
+    expect(restored.input.artStyle).toBe('disney');
+    expect(restored.blueprints[0]).toMatchObject({
+      draftId: portrait.draftId,
+      previewUrl: portrait.signedUrl,
+    });
+    await expect(
+      request(client.patch(`/sessions/${sid}/diorama/orientation`, { orientation: 'invalid' })),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
   it('returns catalog arrays and key/title/price fields', async () => {
     const programs = await request(catalog.getPrograms());
     expect(programs).toHaveLength(4);
@@ -86,9 +128,19 @@ describe('backend response contract', () => {
     await vi.advanceTimersByTimeAsync(9000);
     await request(getJob(bp.data.jobId));
     const blueprints = await request(diorama.listBlueprints(sid));
-    expect(blueprints[0].layers[0].widthMm).toBeCloseTo(162.67, 2);
-    expect(blueprints[0].layers[0].heightMm).toBeCloseTo(69.71, 2);
-    expect(blueprints[0].layers[0].needsSupport).toBe(false);
+    expect(blueprints[0]).toMatchObject({
+      draftId: drafts[0].draftId,
+      previewUrl: drafts[0].signedUrl,
+    });
+    expect(blueprints[0].layerCount).toBe(3);
+    expect(blueprints[0].layers).toHaveLength(3);
+    expect(blueprints[0].layers.map((layer) => layer.index)).toEqual([0, 1, 2]);
+    expect(blueprints[0].layers.map((layer) => layer.role)).toEqual(['mid', 'mid', 'back']);
+    expect(blueprints[0].base).toMatchObject({ index: -1, role: 'base', needsSupport: false });
+    expect(blueprints[0].base!.widthMm).toBeCloseTo(162.67, 2);
+    expect(blueprints[0].base!.heightMm).toBeCloseTo(69.71, 2);
+    expect(blueprints[0].sheetPreviewUrls).toHaveLength(blueprints[0].sheetCount);
+    expect(blueprints[0].sheetPreviewUrls![0]).not.toBe(blueprints[0].layers[0].imageUrl);
     expect(blueprints[0].layers[1].imageUrl).toContain('data:image/svg+xml');
     expect(blueprints[0].layers[2]).toMatchObject({
       role: 'back',
@@ -111,6 +163,9 @@ describe('backend response contract', () => {
     expect(pdf.type).toBe('application/pdf');
     expect((await request(sessions.getSession(sid))).activeJobId).toBeNull();
     await expect(request(sessions.selectProgram(sid, 'paper-diorama'))).rejects.toMatchObject({
+      code: 'SESSION_LOCKED',
+    });
+    await expect(request(sessions.selectOrientation(sid, 'portrait'))).rejects.toMatchObject({
       code: 'SESSION_LOCKED',
     });
   });
@@ -200,5 +255,21 @@ describe('backend response contract', () => {
     const missing = await request(sessions.getSession(sid));
     expect(missing.input.referenceAssetId).toBe(asset.assetId);
     expect(missing.referenceAsset).toBeNull();
+  });
+  it('preserves a specific upstream failure message instead of replacing it with fixed text', async () => {
+    const message = '사진 검수 서비스가 응답하지 않았어요. 다시 시도해주세요.';
+    client.defaults.adapter = async (config) => {
+      throw new AxiosError('upstream failed', '502', config, null, {
+        data: { error: { code: 'UPSTREAM_FAILED', message } },
+        status: 502,
+        statusText: 'Bad Gateway',
+        headers: {},
+        config,
+      });
+    };
+    await expect(request(sessions.getSession('any-session'))).rejects.toMatchObject({
+      code: 'UPSTREAM_FAILED',
+      message,
+    });
   });
 });

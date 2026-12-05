@@ -107,16 +107,18 @@ export default function ProgramSelectPage() {
                 disabled={pending}
                 onClick={() => void run(() => pick(program))}
                 className="program-card group flex flex-col text-left rounded-[var(--radius-card)] bg-card
-                  border border-line p-6 2xl:p-8 shadow-[0_2px_14px_rgba(60,34,80,0.04)]
+                  border border-line p-7 2xl:p-8 shadow-[0_2px_14px_rgba(60,34,80,0.04)]
                   transition-all hover:-translate-y-0.5 hover:border-brand-light
                   hover:shadow-[0_10px_26px_rgba(126,63,212,0.13)]
                   active:translate-y-0 active:border-brand"
               >
-                <h2 className="text-[22px] 2xl:text-2xl font-bold">{program.title}</h2>
-                <p className="mt-5 min-h-14 break-keep text-base leading-7 text-ink-soft">
+                <h2 className="text-[26px] 2xl:text-[30px] font-bold leading-tight">
+                  {program.title}
+                </h2>
+                <p className="mt-4 min-h-16 break-keep text-lg leading-8 text-ink-soft">
                   {program.description ?? ''}
                 </p>
-                <p className="mt-auto pt-10 text-xl font-bold text-brand">
+                <p className="mt-auto pt-8 text-[22px] 2xl:text-2xl font-bold text-brand">
                   {program.price.toLocaleString()}원
                 </p>
               </button>

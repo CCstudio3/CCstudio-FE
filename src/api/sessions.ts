@@ -3,6 +3,8 @@ import type {
   AckKey,
   Asset,
   DioramaInput,
+  Orientation,
+  OrientationResponse,
   ProgramId,
   SessionCreateResponse,
   SessionSnapshot,
@@ -34,3 +36,8 @@ export const deleteAsset = (sid: string, assetId: string) =>
 
 export const saveDioramaInput = (sid: string, input: DioramaInput) =>
   client.put<void>(`/sessions/${sid}/diorama/input`, input).then((r) => r.data);
+
+export const selectOrientation = (sid: string, orientation: Orientation) =>
+  client
+    .patch<OrientationResponse>(`/sessions/${sid}/diorama/orientation`, { orientation })
+    .then((r) => r.data);

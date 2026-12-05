@@ -51,7 +51,7 @@ body,
 }
 
 .program-card {
-  min-height: clamp(17.5rem, 34dvh, 23rem);
+  min-height: clamp(16rem, 30dvh, 21rem);
 }
 
 @media (max-width: 1023px) {

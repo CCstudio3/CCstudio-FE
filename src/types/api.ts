@@ -6,6 +6,8 @@ type Schema = components['schemas'];
 export type ProgramId = 'paper-diorama' | 'paper-doll' | 'my-song' | 'my-video';
 export type ArtStyle = 'ghibli' | 'disney' | 'realistic';
 export type LayerCount = Schema['DioramaInputSchema']['layerCount'];
+export type Orientation = Schema['OrientationRequest']['orientation'];
+export type OrientationResponse = Schema['OrientationRequest'];
 export type SessionState = Schema['SessionState']['state'];
 export type JobStatus = Schema['JobStatus']['status'];
 export type JobKind = 'draft' | 'blueprint' | 'final';
@@ -26,11 +28,16 @@ export type DioramaInput = Required<
 };
 export type Asset = Schema['AssetUploadResponse'];
 export type Draft = Omit<Schema['DraftItem'], 'selected'> & { selected: boolean };
-export type BlueprintLayer = Omit<Schema['LayerSpec'], 'role' | 'needsSupport'> & {
+export type BlueprintPart = Omit<Schema['LayerSpec'], 'role' | 'needsSupport'> & {
   role: 'base' | 'mid' | 'back';
   needsSupport: boolean;
 };
-export type Blueprint = Omit<Schema['BlueprintResult'], 'layers'> & { layers: BlueprintLayer[] };
+export type BlueprintLayer = BlueprintPart & { role: 'mid' | 'back' };
+export type BlueprintBase = BlueprintPart & { role: 'base' };
+export type Blueprint = Omit<Schema['BlueprintResult'], 'layers' | 'base'> & {
+  layers: BlueprintLayer[];
+  base?: BlueprintBase | null;
+};
 export type SessionSnapshot = Omit<
   Schema['SessionState'],
   'program' | 'state' | 'input' | 'acknowledged' | 'drafts'

@@ -1,8 +1,9 @@
 import ReferenceUploader from './ReferenceUploader';
 import ArtStyleCards from './ArtStyleCards';
+import OrientationSelector from './OrientationSelector';
 import LayerCountRadio from './LayerCountRadio';
 import TextField from './TextField';
-import type { ArtStyleOption, DioramaInput, LayerCount } from '@/types/api';
+import type { ArtStyleOption, DioramaInput, LayerCount, Orientation } from '@/types/api';
 
 interface OptionPanelProps {
   input: DioramaInput;
@@ -16,6 +17,7 @@ interface OptionPanelProps {
   onPickFile: (file: File) => void;
   onRemoveFile: () => void;
   onRetryReference: () => void;
+  onSelectOrientation: (orientation: Orientation) => void;
 }
 
 /** 순수 프레젠테이션. 저장(PUT)은 페이지의 디바운스 훅이 맡는다. */
@@ -30,6 +32,7 @@ export default function OptionPanel({
   onPickFile,
   onRemoveFile,
   onRetryReference,
+  onSelectOrientation,
 }: OptionPanelProps) {
   return (
     <div className="flex flex-col gap-5">
@@ -40,6 +43,8 @@ export default function OptionPanel({
         onRemove={onRemoveFile}
         onRetry={onRetryReference}
       />
+
+      <OrientationSelector value={input.orientation} onChange={onSelectOrientation} />
 
       <ArtStyleCards
         options={artStyles}

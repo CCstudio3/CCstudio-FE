@@ -201,6 +201,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sessions/{sid}/diorama/orientation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Select Orientation
+         * @description 다음 시안의 가로형·세로형을 선택한다. 사진과 기존 시안은 회전하지 않는다.
+         */
+        patch: operations["select_orientation_api_v1_sessions__sid__diorama_orientation_patch"];
+        trace?: never;
+    };
     "/api/v1/sessions/{sid}/diorama/drafts": {
         parameters: {
             query?: never;
@@ -539,6 +559,8 @@ export interface components {
         BlueprintItem: {
             /** Blueprintid */
             blueprintId: string;
+            /** Draftid */
+            draftId: string;
             /** No */
             no: number;
             /** Previewurl */
@@ -550,14 +572,26 @@ export interface components {
         BlueprintResult: {
             /** Blueprintid */
             blueprintId: string;
+            /** Draftid */
+            draftId: string;
             /** No */
             no: number;
-            /** Layercount */
+            /**
+             * Layercount
+             * @description 밑판을 제외한 중간 레이어와 맨 뒤판의 개수
+             */
             layerCount: number;
             /** Previewurl */
             previewUrl: string;
             /** Layers */
             layers: components["schemas"]["LayerSpec"][];
+            /** @description 레이어 수에 포함되지 않는 별도 밑판 */
+            base?: components["schemas"]["LayerSpec"] | null;
+            /**
+             * Sheetpreviewurls
+             * @description 접착면·날개·지지대·재단선을 포함한 A4별 SVG 도면 URL
+             */
+            sheetPreviewUrls?: string[];
             /** Supports */
             supports: number;
             /** Sheetcount */
@@ -593,6 +627,12 @@ export interface components {
              * @enum {integer}
              */
             layerCount: 3 | 4 | 5;
+            /**
+             * Orientation
+             * @default landscape
+             * @enum {string}
+             */
+            orientation: "landscape" | "portrait";
         };
         /** DioramaOptions */
         DioramaOptions: {
@@ -623,6 +663,12 @@ export interface components {
              * @enum {integer}
              */
             layerCount: 3 | 4 | 5;
+            /**
+             * Orientation
+             * @default landscape
+             * @enum {string}
+             */
+            orientation: "landscape" | "portrait";
             /**
              * Includeextrarequest
              * @default false
@@ -658,6 +704,17 @@ export interface components {
              * @default false
              */
             selected: boolean;
+            /**
+             * Artstyle
+             * @description 이 시안 생성 시의 그림체. 기존 시안은 null
+             */
+            artStyle?: string | null;
+            /**
+             * Orientation
+             * @default landscape
+             * @enum {string}
+             */
+            orientation: "landscape" | "portrait";
         };
         /** ErrorBody */
         ErrorBody: {
@@ -741,7 +798,10 @@ export interface components {
         };
         /** LayerSpec */
         LayerSpec: {
-            /** Index */
+            /**
+             * Index
+             * @description 서 있는 레이어는 0부터, 별도 밑판은 -1
+             */
             index: number;
             /** Role */
             role: string;
@@ -772,6 +832,14 @@ export interface components {
             title: string;
             /** Body */
             body: string;
+        };
+        /** OrientationRequest */
+        OrientationRequest: {
+            /**
+             * Orientation
+             * @enum {string}
+             */
+            orientation: "landscape" | "portrait";
         };
         /** ProgramItem */
         ProgramItem: {
@@ -1732,6 +1800,106 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    select_orientation_api_v1_sessions__sid__diorama_orientation_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Session-Id"?: string | null;
+            };
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrientationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrientationRequest"];
+                };
             };
             /** @description Bad Request */
             400: {

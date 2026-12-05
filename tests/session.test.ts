@@ -9,6 +9,7 @@ vi.mock('@/api/sessions', () => ({
   createSession: vi.fn(),
   saveDioramaInput: vi.fn(),
   selectProgram: vi.fn(),
+  selectOrientation: vi.fn(),
   acknowledge: vi.fn(),
 }));
 function snapshot(): SessionSnapshot {
@@ -23,6 +24,7 @@ function snapshot(): SessionSnapshot {
       decoration: '',
       extraRequest: '',
       layerCount: 3,
+      orientation: 'landscape',
     },
     drafts: [],
     blueprints: [],
@@ -52,9 +54,74 @@ beforeEach(() => {
   vi.mocked(api.getSession).mockImplementation(async () => snapshot());
   vi.mocked(api.saveDioramaInput).mockResolvedValue(undefined);
   vi.mocked(api.selectProgram).mockResolvedValue(undefined);
+  vi.mocked(api.selectOrientation).mockImplementation(async (_sid, orientation) => ({
+    orientation,
+  }));
 });
 
 describe('session persistence', () => {
+  it('saves pending input before the orientation PATCH without scheduling a redundant PUT', async () => {
+    const saving = deferred<void>();
+    vi.mocked(api.saveDioramaInput).mockReturnValueOnce(saving.promise);
+    store().patchInput({ decoration: 'keep my text' });
+    const changing = store().selectOrientation('portrait');
+    expect(api.selectOrientation).not.toHaveBeenCalled();
+    saving.resolve();
+    await changing;
+    expect(api.selectOrientation).toHaveBeenCalledExactlyOnceWith('test-session', 'portrait');
+    expect(store().snapshot?.input).toMatchObject({
+      orientation: 'portrait',
+      decoration: 'keep my text',
+    });
+    expect(store().inputVersion).toBe(store().savedVersion);
+    await store().saveInput();
+    expect(api.saveDioramaInput).toHaveBeenCalledTimes(1);
+  });
+  it('keeps the previous orientation when its PATCH fails', async () => {
+    vi.mocked(api.selectOrientation).mockRejectedValueOnce(
+      new ApiError('NETWORK_ERROR', 'offline', 0),
+    );
+    await expect(store().selectOrientation('portrait')).rejects.toThrow('offline');
+    expect(store().snapshot?.input.orientation).toBe('landscape');
+  });
+  it('does not replace a saved orientation with a GET started before the PATCH', async () => {
+    const reading = deferred<SessionSnapshot>();
+    vi.mocked(api.getSession).mockReturnValueOnce(reading.promise);
+    const refreshing = store().refresh();
+    await store().selectOrientation('portrait');
+    reading.resolve(snapshot());
+    await refreshing;
+    expect(store().snapshot?.input.orientation).toBe('portrait');
+  });
+  it('does not apply an old orientation response to a replacement session', async () => {
+    const changing = deferred<{ orientation: 'portrait' }>();
+    vi.mocked(api.selectOrientation).mockReturnValueOnce(changing.promise);
+    const pending = store().selectOrientation('portrait');
+    await Promise.resolve();
+    vi.mocked(api.getSession).mockResolvedValueOnce({ ...snapshot(), sessionId: 'new-session' });
+    await store().replaceSession('new-session');
+    changing.resolve({ orientation: 'portrait' });
+    await pending;
+    expect(store().snapshot?.sessionId).toBe('new-session');
+    expect(store().snapshot?.input.orientation).toBe('landscape');
+  });
+  it('restores legacy unsaved input without discarding the server orientation', async () => {
+    const input: Partial<SessionSnapshot['input']> = {
+      ...snapshot().input,
+      decoration: 'legacy text',
+    };
+    delete input.orientation;
+    localStorage.setItem('ccstudio.inputDraft', JSON.stringify({ sid: 'test-session', input }));
+    useSessionStore.setState(useSessionStore.getInitialState(), true);
+    const server = snapshot();
+    server.input.orientation = 'portrait';
+    vi.mocked(api.getSession).mockResolvedValueOnce(server);
+    await store().bootstrap();
+    expect(store().snapshot?.input).toMatchObject({
+      orientation: 'portrait',
+      decoration: 'legacy text',
+    });
+  });
   it('preserves unsaved input when a session refresh completes', async () => {
     store().patchInput({ decoration: 'keep me' });
     await store().refresh();

@@ -5,7 +5,12 @@ import {
   type InternalAxiosRequestConfig,
 } from 'axios';
 import type { ErrorCode } from '@/types/errorCodes';
-import type { BlueprintCreateRequest, DioramaInput, DraftCreateRequest } from '@/types/api';
+import type {
+  BlueprintCreateRequest,
+  DioramaInput,
+  DraftCreateRequest,
+  OrientationResponse,
+} from '@/types/api';
 import {
   ART_STYLES,
   NOTICES,
@@ -67,8 +72,9 @@ function snapshot(s: MockSession) {
             height: asset.height,
           }
         : null,
-    blueprints: s.blueprints.map(({ blueprintId, no, previewUrl, sheetCount }) => ({
+    blueprints: s.blueprints.map(({ blueprintId, draftId, no, previewUrl, sheetCount }) => ({
       blueprintId,
+      draftId,
       no,
       previewUrl,
       sheetCount,
@@ -82,6 +88,19 @@ function readFile(file: File): Promise<string> {
     reader.onerror = () => reject(new MockFail('INVALID_INPUT', 400));
     reader.readAsDataURL(file);
   });
+}
+async function imageDimensions(file: File) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const dimensions = { width: bitmap.width, height: bitmap.height };
+      bitmap.close();
+      return dimensions;
+    } catch {
+      /* 테스트 환경에서 이미지 디코딩을 지원하지 않으면 예시 치수를 쓴다. */
+    }
+  }
+  return { width: 2048, height: 1365 };
 }
 function mockPdf(): Blob {
   const stream = 'BT /F1 18 Tf 50 770 Td (CCstudio mock PDF - preview only) Tj ET';
@@ -172,8 +191,7 @@ const routes: Array<[string, RegExp, number, Handler]> = [
       const asset = {
         assetId: nextId('ast'),
         signedUrl: await readFile(file),
-        width: 2048,
-        height: 1365,
+        ...(await imageDimensions(file)),
       };
       db.assets[asset.assetId] = { ...asset, sessionId: sid };
       return asset;
@@ -203,12 +221,27 @@ const routes: Array<[string, RegExp, number, Handler]> = [
       if (
         (input.artStyle !== null && !ART_STYLES.some((style) => style.key === input.artStyle)) ||
         ![3, 4, 5].includes(input.layerCount) ||
+        !['landscape', 'portrait'].includes(input.orientation) ||
         input.decoration.length > 300 ||
         input.extraRequest.length > 300
       )
         throw new MockFail('INVALID_INPUT', 400);
       s.input = input;
       return null;
+    },
+  ],
+  [
+    'PATCH',
+    /^\/sessions\/([^/]+)\/diorama\/orientation$/,
+    200,
+    (c, [sid]) => {
+      const s = session(sid);
+      editable(s);
+      const { orientation } = body<OrientationResponse>(c);
+      if (!['landscape', 'portrait'].includes(orientation))
+        throw new MockFail('INVALID_INPUT', 400);
+      s.input.orientation = orientation;
+      return { orientation };
     },
   ],
   [
@@ -227,6 +260,7 @@ const routes: Array<[string, RegExp, number, Handler]> = [
       if (
         (merged.artStyle !== null && !ART_STYLES.some((style) => style.key === merged.artStyle)) ||
         ![3, 4, 5].includes(merged.layerCount) ||
+        !['landscape', 'portrait'].includes(merged.orientation) ||
         merged.decoration.length > 300 ||
         merged.extraRequest.length > 300
       )

@@ -7,7 +7,8 @@ import TouchButton from '@/components/common/TouchButton';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Skeleton from '@/components/common/Skeleton';
 import ProgressBar from '@/components/common/ProgressBar';
-import BlueprintLayerTabs from '@/components/diorama/BlueprintLayerTabs';
+import BlueprintLayerTabs, { type BlueprintView } from '@/components/diorama/BlueprintLayerTabs';
+import { artStyleLabel } from '@/components/diorama/artStyles';
 import TextField from '@/components/diorama/TextField';
 import QuotaButton from '@/components/diorama/QuotaButton';
 import { useSessionStore } from '@/store/session';
@@ -19,11 +20,12 @@ import { ROUTES } from '@/paths';
 import type { Blueprint } from '@/types/api';
 
 function blueprintStage(progress: number) {
+  if (progress < 15) return '장면의 구성품을 확인하고 있어요';
   if (progress < 55) return '레이어를 분리하고 있어요';
-  if (progress < 70) return '구성품 목록을 추출하고 있어요';
+  if (progress < 70) return '구성품 크기를 측정하고 있어요';
   if (progress < 80) return '실제 크기를 계산하고 있어요';
   if (progress < 90) return '지지대와 종이 매수를 계산하고 있어요';
-  return '미리보기를 합성하고 있어요';
+  return '인쇄 도면 미리보기를 만들고 있어요';
 }
 
 export default function BlueprintPage() {
@@ -37,7 +39,7 @@ export default function BlueprintPage() {
   const [loadError, setLoadError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
-  const [targetLayer, setTargetLayer] = useState<number | null>(0);
+  const [view, setView] = useState<BlueprintView>({ kind: 'all' });
   const [editText, setEditText] = useState('');
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -69,11 +71,35 @@ export default function BlueprintPage() {
   if (!snapshot.program || !snapshot.acknowledged.beforeBlueprint || snapshot.drafts.length === 0)
     return <Navigate to={ROUTES.main} replace />;
   const current = blueprints.find((bp) => bp.no === selectedNo) ?? blueprints.at(-1) ?? null;
-  const warnedLayers = current?.layers.filter((item) => (item.warnings?.length ?? 0) > 0) ?? [];
+  const sheets = current?.sheetPreviewUrls ?? [];
+  const invalidView =
+    (view.kind === 'base' && !current?.base) ||
+    (view.kind === 'layer' && !current?.layers.some((item) => item.index === view.index)) ||
+    (view.kind === 'sheet' && !sheets[view.index]);
+  const activeView = invalidView ? ({ kind: 'all' } as const) : view;
+  const targetLayer = activeView.kind === 'layer' ? activeView.index : null;
+  const part =
+    activeView.kind === 'base'
+      ? current?.base
+      : current?.layers.find((item) => item.index === targetLayer);
+  const warnedParts = [...(current?.base ? [current.base] : []), ...(current?.layers ?? [])].filter(
+    (item) => (item.warnings?.length ?? 0) > 0,
+  );
+  const sourceDraft = snapshot.drafts.find((item) => item.draftId === current?.draftId);
   const generating = !!activeJobId;
   const busy = generating || pending || loading || loadError;
-  const layer = current?.layers.find((item) => item.index === targetLayer);
-  const imageUrl = layer?.imageUrl ?? current?.previewUrl;
+  const imageUrl =
+    activeView.kind === 'sheet'
+      ? sheets[activeView.index]
+      : (part?.imageUrl ?? current?.previewUrl);
+  const imageLabel =
+    activeView.kind === 'sheet'
+      ? `인쇄 도면 ${activeView.index + 1}`
+      : part?.role === 'base'
+        ? '밑판'
+        : part
+          ? `${part.index + 1}번 레이어`
+          : '설계도 기준 시안';
   const store = () => useSessionStore.getState();
   const regenerate = () =>
     run(async () => {
@@ -141,6 +167,13 @@ export default function BlueprintPage() {
               </div>
             ) : current ? (
               <>
+                <p
+                  className="shrink-0 mb-3 text-sm text-ink-soft"
+                  aria-label="설계도 기준 시안 정보"
+                >
+                  기준 시안{sourceDraft ? ` ${sourceDraft.no}` : ''} ·{' '}
+                  {artStyleLabel(sourceDraft?.artStyle)}
+                </p>
                 {failedImage === imageUrl ? (
                   <div className="flex-1 grid place-content-center gap-3 text-center text-ink-soft">
                     <p>설계도 미리보기를 불러오지 못했어요.</p>
@@ -158,33 +191,40 @@ export default function BlueprintPage() {
                   <img
                     src={imageUrl}
                     onError={() => setFailedImage(imageUrl ?? null)}
-                    alt={layer ? `${layer.index + 1}번 레이어` : `설계도 ${current.no}`}
+                    alt={imageLabel}
                     className="flex-1 min-h-0 w-full object-contain rounded-xl bg-surface-deep"
                   />
                 )}
                 <fieldset disabled={pending} className="shrink-0 mt-4 min-w-0">
                   <BlueprintLayerTabs
                     layers={current.layers}
-                    selectedIndex={targetLayer}
-                    onSelect={setTargetLayer}
+                    hasBase={!!current.base}
+                    sheetCount={sheets.length}
+                    view={activeView}
+                    onSelect={setView}
                   />
                   <p className="mt-3 text-sm text-ink-soft">
+                    서 있는 레이어 {current.layerCount}개{current.base ? ' + 밑판 1개' : ''} ·
                     지지대 {current.supports}개 · 종이 {current.sheetCount}장
                   </p>
-                  {layer && (
+                  {part && (
                     <p className="text-sm text-ink-soft">
-                      {layer.widthMm} × {layer.heightMm}mm ·{' '}
-                      {layer.hasWings
+                      {part.widthMm} × {part.heightMm}mm ·{' '}
+                      {part.hasWings
                         ? '양옆 날개를 접어서 세워요'
-                        : layer.needsSupport
+                        : part.needsSupport
                           ? '지지대가 필요해요'
                           : '지지대 없이 만들어요'}
                     </p>
                   )}
-                  {warnedLayers.length > 0 && (
+                  {warnedParts.length > 0 && (
                     <p role="status" className="mt-2 text-sm text-ink-soft">
-                      {warnedLayers.map((item) => `${item.index + 1}번`).join(', ')} 레이어의 제작
-                      규격을 확인해주세요. 필요하면 해당 레이어를 선택해 다시 만들 수 있어요.
+                      {warnedParts
+                        .map((item) =>
+                          item.role === 'base' ? '밑판' : `${item.index + 1}번 레이어`,
+                        )
+                        .join(', ')}
+                      의 제작 규격을 확인해주세요. 밑판 수정은 전체 설계도를 다시 만들어 적용해요.
                     </p>
                   )}
                 </fieldset>
@@ -198,7 +238,13 @@ export default function BlueprintPage() {
             footer={
               <div className="flex flex-col gap-2.5">
                 <QuotaButton
-                  label={current ? '설계도 다시 생성' : '설계도 생성'}
+                  label={
+                    current
+                      ? activeView.kind === 'base' || activeView.kind === 'sheet'
+                        ? '전체 설계도 다시 생성'
+                        : '설계도 다시 생성'
+                      : '설계도 생성'
+                  }
                   quota={snapshot.quotas.blueprint}
                   disabledReason={
                     generating
@@ -234,7 +280,13 @@ export default function BlueprintPage() {
               }
               rows={6}
               onChange={setEditText}
-              hint="왼쪽에서 레이어를 고르면 그 레이어만 고칠 수 있어요. 더 빨리 만들어집니다."
+              hint={
+                activeView.kind === 'base'
+                  ? '밑판 수정은 전체 설계도를 다시 만들어 적용해요.'
+                  : activeView.kind === 'sheet'
+                    ? '전체 설계도를 다시 만들거나, 레이어를 선택해 해당 부분만 고칠 수 있어요.'
+                    : '왼쪽에서 레이어를 고르면 그 레이어만 고칠 수 있어요. 밑판은 별도로 만들어요.'
+              }
             />
           </Panel>
         </Container>
