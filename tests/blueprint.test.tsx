@@ -190,3 +190,11 @@ it('shows each draft art style from its response and tolerates older null values
   rerender(<PreviewCarousel {...props} currentIndex={1} />);
   expect(screen.getByLabelText('현재 시안 정보').textContent).toContain('그림체 정보 없음');
 });
+
+it('keeps the return button available while the blueprint list is stalled', () => {
+  vi.mocked(diorama.listBlueprints).mockImplementation(() => new Promise<Blueprint[]>(() => {}));
+  renderPage();
+  expect(
+    screen.getByRole('button', { name: '시안으로 돌아가기' }).getAttribute('disabled'),
+  ).toBeNull();
+});

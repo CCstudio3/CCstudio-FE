@@ -87,7 +87,7 @@ export default function BlueprintPage() {
     (item) => (item.warnings?.length ?? 0) > 0,
   );
   const sourceDraft = snapshot.drafts.find((item) => item.draftId === current?.draftId);
-  const generating = !!activeJobId;
+  const generating = !!activeJobId && (!job || ['queued', 'running'].includes(job.status));
   const busy = generating || pending || loading || loadError;
   const imageUrl =
     activeView.kind === 'sheet'
@@ -152,7 +152,7 @@ export default function BlueprintPage() {
       <AppHeader
         title="설계도 선택"
         right={
-          <TouchButton variant="ghost" disabled={busy} onClick={() => navigate(ROUTES.main)}>
+          <TouchButton variant="ghost" onClick={() => navigate(ROUTES.main)}>
             시안으로 돌아가기
           </TouchButton>
         }
