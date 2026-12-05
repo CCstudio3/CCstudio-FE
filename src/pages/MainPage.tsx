@@ -14,7 +14,7 @@ import Lightbox from '@/components/diorama/Lightbox';
 import * as catalogApi from '@/api/catalog';
 import * as dioramaApi from '@/api/diorama';
 import * as sessionsApi from '@/api/sessions';
-import { useSessionStore } from '@/store/session';
+import { rememberDecoration, rememberedDecoration, useSessionStore } from '@/store/session';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { useSessionJob } from '@/hooks/useSessionJob';
 import { toast } from '@/store/toast';
@@ -95,6 +95,8 @@ export default function MainPage() {
       await store().saveInput();
       const latest = store().snapshot;
       if (latest?.sessionId !== sessionId) return;
+      // 꾸미기는 첫 시안까지만 쓸 수 있으니, 그 문장을 남겨 이후에도 보여준다.
+      if (drafts.length === 0) rememberDecoration(sessionId, latest.input.decoration);
       const includeExtraRequest = !!selected && latest.input.extraRequest.trim().length > 0;
       const result = await dioramaApi.createDraft(sessionId, {
         includeExtraRequest,
@@ -218,7 +220,11 @@ export default function MainPage() {
             {catalog && (
               <fieldset disabled={busy || completed} className="min-w-0 border-0 p-0 m-0">
                 <OptionPanel
-                  input={input}
+                  input={
+                    drafts.length > 0 && !input.decoration.trim()
+                      ? { ...input, decoration: rememberedDecoration(sessionId) }
+                      : input
+                  }
                   artStyles={catalog.options.artStyles}
                   layerCounts={catalog.options.layerCounts}
                   referencePreviewUrl={reference?.signedUrl ?? null}
