@@ -129,7 +129,8 @@ test('complete mock workflow, navigation persistence, layers and authenticated d
   await expect(page.getByLabel('고치고 싶은 부분')).toBeDisabled();
   await page.getByRole('button', { name: '다음: 다운로드' }).click();
   await expect(page.getByRole('button', { name: '설계도 다운로드', exact: true })).toBeEnabled();
-  await page.getByRole('button', { name: '이전: 설계도 보기' }).click();
+  await expect(page.getByRole('button', { name: /이전/ })).toHaveCount(0);
+  await page.goto('/diorama/blueprint');
   await page.getByRole('button', { name: '이전: 시안 보기' }).click();
   await page.getByRole('button', { name: '이전: 프로그램 선택' }).click();
   await expect(page).toHaveURL(/\/programs$/);

@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import AppHeader from '@/components/layout/AppHeader';
 import Container from '@/components/layout/Container';
-import PageNavigation from '@/components/layout/PageNavigation';
 import Modal from '@/components/common/Modal';
 import TouchButton from '@/components/common/TouchButton';
 import AdminModal from '@/components/admin/AdminModal';
@@ -52,7 +51,6 @@ const PROGRAM_DETAILS: Record<
 export default function ProgramSelectPage() {
   const navigate = useNavigate();
   const selectProgram = useSessionStore((s) => s.selectProgram);
-  const selectedProgram = useSessionStore((s) => s.snapshot?.program);
 
   const [programs, setPrograms] = useState<Program[]>([]);
   const [notReady, setNotReady] = useState(false);
@@ -109,11 +107,6 @@ export default function ProgramSelectPage() {
   return (
     <>
       <AppHeader />
-      <PageNavigation
-        previous={{ to: ROUTES.start, label: '시작 화면' }}
-        next={{ to: ROUTES.main, label: '시안 보기', disabled: !selectedProgram }}
-        disabled={pending}
-      />
 
       <main className="flex-1 min-h-0 overflow-y-auto">
         <Container size="wide" className="program-select-layout min-h-full">

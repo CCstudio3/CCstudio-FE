@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import AppHeader from '@/components/layout/AppHeader';
 import Container from '@/components/layout/Container';
-import PageNavigation from '@/components/layout/PageNavigation';
 import ProgressBar from '@/components/common/ProgressBar';
 import TouchButton from '@/components/common/TouchButton';
 import BrandLogo from '@/components/layout/BrandLogo';
@@ -67,10 +66,6 @@ export default function DownloadPage() {
   return (
     <>
       <AppHeader />
-      <PageNavigation
-        previous={{ to: ROUTES.blueprint, label: '설계도 보기' }}
-        disabled={pending}
-      />
       <main className="flex-1 min-h-0 flex">
         <Container className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center gap-6 py-6">
           <BrandLogo variant="stacked" className="w-[180px]" />
