@@ -65,9 +65,9 @@ export default function DownloadPage() {
     });
   return (
     <>
-      <AppHeader />
+      <AppHeader title="종이 디오라마" />
       <main className="flex-1 min-h-0 flex">
-        <Container className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center gap-6 py-6">
+        <Container className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center gap-6 pt-6 pb-[12dvh]">
           <BrandLogo variant="stacked" className="w-[180px]" />
           <h1 className="text-[28px] font-bold">
             {done ? '설계도가 완성됐어요' : '설계도를 만들고 있어요'}

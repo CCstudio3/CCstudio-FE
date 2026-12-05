@@ -12,6 +12,7 @@ export default function StaffCallButton() {
       <Modal
         open={open}
         title="관리자 호출"
+        width={440}
         onClose={() => setOpen(false)}
         footer={<TouchButton onClick={() => setOpen(false)}>확인</TouchButton>}
       >

@@ -59,7 +59,7 @@ export default function Modal({ open, title, children, footer, onClose, width = 
         }
       }}
       style={{ width }}
-      className="m-auto max-w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto border-0 bg-card text-ink rounded-[var(--radius-card)] shadow-2xl p-8 backdrop:bg-black/45"
+      className="m-auto max-w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto border-0 bg-card text-ink rounded-[var(--radius-card)] shadow-2xl px-10 py-9 backdrop:bg-black/45"
       onCancel={(event) => {
         event.preventDefault();
         onClose?.();

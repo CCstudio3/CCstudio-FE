@@ -160,7 +160,7 @@ export default function MainPage() {
     });
   return (
     <>
-      <AppHeader title="종이 디오라마 만들기" right={<StaffCallButton />} />
+      <AppHeader title="종이 디오라마" right={<StaffCallButton />} />
       <PageNavigation
         previous={{ to: ROUTES.programSelect, label: '프로그램 선택' }}
         next={{
