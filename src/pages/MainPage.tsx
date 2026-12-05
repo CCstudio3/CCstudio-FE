@@ -3,6 +3,8 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import AppHeader from '@/components/layout/AppHeader';
 import Container from '@/components/layout/Container';
 import Panel from '@/components/layout/Panel';
+import PageNavigation from '@/components/layout/PageNavigation';
+import StaffCallButton from '@/components/common/StaffCallButton';
 import Modal from '@/components/common/Modal';
 import TouchButton from '@/components/common/TouchButton';
 import PreviewCarousel from '@/components/diorama/PreviewCarousel';
@@ -50,8 +52,7 @@ export default function MainPage() {
   }, [reload]);
   if (!snapshot) return null;
   if (!snapshot.program) return <Navigate to={ROUTES.programSelect} replace />;
-  if (['finalizing', 'done'].includes(snapshot.state))
-    return <Navigate to={ROUTES.download} replace />;
+  const completed = ['finalizing', 'done'].includes(snapshot.state);
   const { sessionId, input, quotas, drafts, activeJobId, acknowledged } = snapshot;
   const generating = activeJobId !== null;
   const busy = pending || generating;
@@ -59,26 +60,35 @@ export default function MainPage() {
     0,
     previewId ? drafts.findIndex((draft) => draft.draftId === previewId) : drafts.length - 1,
   );
-  const draftDisabled: DisabledReason = generating
-    ? 'generating'
-    : pending || !catalog
-      ? 'loading'
-      : quotas.draft.used >= quotas.draft.limit
-        ? 'quota'
-        : !input.artStyle
-          ? 'missingInput'
-          : null;
-  const blueprintDisabled: DisabledReason = generating
-    ? 'generating'
-    : pending || !catalog
-      ? 'loading'
-      : drafts.length === 0
-        ? 'missingDraft'
-        : quotas.blueprint.used >= quotas.blueprint.limit
+  const draftDisabled: DisabledReason = completed
+    ? 'completed'
+    : generating
+      ? 'generating'
+      : pending || !catalog
+        ? 'loading'
+        : quotas.draft.used >= quotas.draft.limit
           ? 'quota'
-          : null;
+          : !input.artStyle
+            ? 'missingInput'
+            : null;
+  const blueprintDisabled: DisabledReason = completed
+    ? 'completed'
+    : generating
+      ? 'generating'
+      : pending || !catalog
+        ? 'loading'
+        : drafts.length === 0
+          ? 'missingDraft'
+          : quotas.blueprint.used >= quotas.blueprint.limit
+            ? 'quota'
+            : null;
   const store = () => useSessionStore.getState();
   const notice = (key: Notice['key']) => catalog?.notices.find((item) => item.key === key);
+  const introLines = (notice('intro')?.body ?? '').split(/\r?\n/).filter((line) => line.trim());
+  const beforeBlueprintBody = notice('beforeBlueprint')?.body.replace(
+    '설계도를 확정하면 앞 단계로 되돌릴 수 없습니다.',
+    '확정 후에도 시안과 설계도를 다시 볼 수 있어요. 다만, 수정은 할 수 없어요.',
+  );
   const makeDraft = () =>
     run(async () => {
       const selected = drafts[index];
@@ -148,14 +158,24 @@ export default function MainPage() {
     });
   return (
     <>
-      <AppHeader title="종이 디오라마 만들기" />
+      <AppHeader title="종이 디오라마 만들기" right={<StaffCallButton />} />
+      <PageNavigation
+        previous={{ to: ROUTES.programSelect, label: '프로그램 선택' }}
+        next={{
+          to: ROUTES.blueprint,
+          label: '설계도 보기',
+          disabled:
+            !completed && snapshot.state !== 'blueprinting' && snapshot.blueprints.length === 0,
+        }}
+        disabled={pending || uploading}
+      />
       <main className="flex-1 min-h-0 flex">
         <Container size="wide" className="workspace-layout flex-1 min-h-0">
           <Panel>
             <PreviewCarousel
               drafts={drafts}
               currentIndex={index}
-              loading={generating}
+              loading={generating && snapshot.state === 'drafting'}
               queuePosition={job?.queuePosition}
               onChangeIndex={(next) => setPreviewId(drafts[next]?.draftId ?? null)}
               onExpand={(draft) => setZoomed(draft.signedUrl)}
@@ -196,14 +216,15 @@ export default function MainPage() {
             )}
             {!catalog && !catalogError && <p role="status">선택 옵션을 불러오고 있어요…</p>}
             {catalog && (
-              <fieldset disabled={busy} className="min-w-0 border-0 p-0 m-0">
+              <fieldset disabled={busy || completed} className="min-w-0 border-0 p-0 m-0">
                 <OptionPanel
                   input={input}
                   artStyles={catalog.options.artStyles}
                   layerCounts={catalog.options.layerCounts}
                   referencePreviewUrl={reference?.signedUrl ?? null}
                   uploading={uploading}
-                  extraRequestEnabled={drafts.length > 0}
+                  hasDrafts={drafts.length > 0}
+                  readOnly={completed}
                   onPatch={store().patchInput}
                   onPickFile={(file) => void upload(file)}
                   onRemoveFile={() => void remove()}
@@ -214,7 +235,7 @@ export default function MainPage() {
                 />
                 {input.referenceAssetId && !reference && (
                   <div className="mt-3 text-sm">
-                    <p>레퍼런스 사진이 등록되어 있어요.</p>
+                    <p>올려주신 사진이 저장되어 있어요.</p>
                     <TouchButton variant="secondary" onClick={() => void remove()}>
                       사진 삭제
                     </TouchButton>
@@ -237,7 +258,16 @@ export default function MainPage() {
           </TouchButton>
         }
       >
-        {notice('intro')?.body}
+        <div className="space-y-1">
+          {introLines.map((line, index) => (
+            <p
+              key={index}
+              className={index === introLines.length - 1 ? 'text-danger font-semibold' : undefined}
+            >
+              {line}
+            </p>
+          ))}
+        </div>
       </Modal>
       <Modal
         open={beforeBlueprintOpen}
@@ -258,7 +288,7 @@ export default function MainPage() {
           </>
         }
       >
-        {notice('beforeBlueprint')?.body}
+        {beforeBlueprintBody}
       </Modal>
       <Lightbox src={zoomed} onClose={() => setZoomed(null)} />
     </>

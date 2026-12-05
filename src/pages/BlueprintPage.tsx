@@ -3,6 +3,8 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import AppHeader from '@/components/layout/AppHeader';
 import Container from '@/components/layout/Container';
 import Panel from '@/components/layout/Panel';
+import PageNavigation from '@/components/layout/PageNavigation';
+import StaffCallButton from '@/components/common/StaffCallButton';
 import TouchButton from '@/components/common/TouchButton';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Skeleton from '@/components/common/Skeleton';
@@ -67,14 +69,15 @@ export default function BlueprintPage() {
     };
   }, [sid, activeJobId, reload]);
   if (!snapshot) return null;
-  if (['finalizing', 'done'].includes(snapshot.state))
-    return <Navigate to={ROUTES.download} replace />;
+  const completed = ['finalizing', 'done'].includes(snapshot.state);
   if (!snapshot.program || !snapshot.acknowledged.beforeBlueprint || snapshot.drafts.length === 0)
     return <Navigate to={ROUTES.main} replace />;
   const current = blueprints.find((bp) => bp.no === selectedNo) ?? blueprints.at(-1) ?? null;
   const sheets = current?.sheetPreviewUrls ?? [];
   const invalidView =
     (view.kind === 'base' && !current?.base) ||
+    (view.kind === 'assembled' && !current?.assembledPreviewUrl) ||
+    (view.kind === 'exploded' && !current?.explodedPreviewUrl) ||
     (view.kind === 'layer' && !current?.layers.some((item) => item.index === view.index)) ||
     (view.kind === 'sheet' && !sheets[view.index]);
   const activeView = invalidView ? ({ kind: 'all' } as const) : view;
@@ -87,20 +90,31 @@ export default function BlueprintPage() {
     (item) => (item.warnings?.length ?? 0) > 0,
   );
   const sourceDraft = snapshot.drafts.find((item) => item.draftId === current?.draftId);
-  const generating = !!activeJobId && (!job || ['queued', 'running'].includes(job.status));
-  const busy = generating || pending || loading || loadError;
+  const generating =
+    snapshot.state === 'blueprinting' &&
+    !!activeJobId &&
+    (!job || ['queued', 'running'].includes(job.status));
+  const busy = !!activeJobId || pending || loading || loadError;
   const imageUrl =
     activeView.kind === 'sheet'
       ? sheets[activeView.index]
-      : (part?.imageUrl ?? current?.previewUrl);
+      : activeView.kind === 'assembled'
+        ? current?.assembledPreviewUrl
+        : activeView.kind === 'exploded'
+          ? current?.explodedPreviewUrl
+          : (part?.imageUrl ?? current?.previewUrl);
   const imageLabel =
     activeView.kind === 'sheet'
       ? `인쇄 도면 ${activeView.index + 1}`
-      : part?.role === 'base'
-        ? '밑판'
-        : part
-          ? `${part.index + 1}번 레이어`
-          : '설계도 기준 시안';
+      : activeView.kind === 'assembled'
+        ? '완성 모습'
+        : activeView.kind === 'exploded'
+          ? '레이어 펼쳐 보기'
+          : part?.role === 'base'
+            ? '밑판'
+            : part
+              ? `${part.index + 1}번 레이어`
+              : '설계도 기준 시안';
   const store = () => useSessionStore.getState();
   const regenerate = () =>
     run(async () => {
@@ -149,13 +163,11 @@ export default function BlueprintPage() {
     });
   return (
     <>
-      <AppHeader
-        title="설계도 선택"
-        right={
-          <TouchButton variant="ghost" onClick={() => navigate(ROUTES.main)}>
-            시안으로 돌아가기
-          </TouchButton>
-        }
+      <AppHeader title="설계도 선택" right={<StaffCallButton />} />
+      <PageNavigation
+        previous={{ to: ROUTES.main, label: '시안 보기' }}
+        next={{ to: ROUTES.download, label: '다운로드', disabled: !completed }}
+        disabled={pending}
       />
       <main className="flex-1 min-h-0 flex">
         <Container size="wide" className="workspace-layout flex-1 min-h-0">
@@ -207,16 +219,24 @@ export default function BlueprintPage() {
                   </div>
                 ) : (
                   <img
-                    src={imageUrl}
+                    src={imageUrl ?? undefined}
                     onError={() => setFailedImage(imageUrl ?? null)}
                     alt={imageLabel}
                     className="flex-1 min-h-0 w-full object-contain rounded-xl bg-surface-deep"
                   />
                 )}
+                {(activeView.kind === 'assembled' || activeView.kind === 'exploded') && (
+                  <p className="mt-2 text-xs text-ink-soft">
+                    출력 조각의 실제 크기로 본 조립 모습이에요. 펼쳐 보기는 레이어 간격을 넓혀
+                    보여줘요.
+                  </p>
+                )}
                 <fieldset disabled={pending} className="shrink-0 mt-4 min-w-0">
                   <BlueprintLayerTabs
                     layers={current.layers}
                     hasBase={!!current.base}
+                    hasAssembled={!!current.assembledPreviewUrl}
+                    hasExploded={!!current.explodedPreviewUrl}
                     sheetCount={sheets.length}
                     view={activeView}
                     onSelect={setView}
@@ -258,20 +278,22 @@ export default function BlueprintPage() {
                 <QuotaButton
                   label={
                     current
-                      ? activeView.kind === 'base' || activeView.kind === 'sheet'
+                      ? activeView.kind !== 'all' && activeView.kind !== 'layer'
                         ? '전체 설계도 다시 생성'
                         : '설계도 다시 생성'
                       : '설계도 생성'
                   }
                   quota={snapshot.quotas.blueprint}
                   disabledReason={
-                    generating
-                      ? 'generating'
-                      : busy
-                        ? 'loading'
-                        : snapshot.quotas.blueprint.used >= snapshot.quotas.blueprint.limit
-                          ? 'quota'
-                          : null
+                    completed
+                      ? 'completed'
+                      : generating
+                        ? 'generating'
+                        : busy
+                          ? 'loading'
+                          : snapshot.quotas.blueprint.used >= snapshot.quotas.blueprint.limit
+                            ? 'quota'
+                            : null
                   }
                   onClick={() => void regenerate()}
                 />
@@ -279,10 +301,10 @@ export default function BlueprintPage() {
                   variant="secondary"
                   block
                   className="h-14"
-                  disabled={!current || busy}
+                  disabled={completed || !current || busy}
                   onClick={() => setConfirmOpen(true)}
                 >
-                  이 설계도로 확정
+                  {completed ? '확정된 작업이에요' : '이 설계도로 확정'}
                 </TouchButton>
               </div>
             }
@@ -290,7 +312,7 @@ export default function BlueprintPage() {
             <TextField
               title="고치고 싶은 부분"
               value={editText}
-              disabled={busy}
+              disabled={busy || completed}
               placeholder={
                 targetLayer === null
                   ? '전체를 어떻게 고칠지 적어주세요'
@@ -299,11 +321,13 @@ export default function BlueprintPage() {
               rows={6}
               onChange={setEditText}
               hint={
-                activeView.kind === 'base'
-                  ? '밑판 수정은 전체 설계도를 다시 만들어 적용해요.'
-                  : activeView.kind === 'sheet'
-                    ? '전체 설계도를 다시 만들거나, 레이어를 선택해 해당 부분만 고칠 수 있어요.'
-                    : '왼쪽에서 레이어를 고르면 그 레이어만 고칠 수 있어요. 밑판은 별도로 만들어요.'
+                completed
+                  ? '완료한 설계도를 보고 있어요. 위쪽 ‘다음’을 누르면 파일을 내려받을 수 있어요.'
+                  : activeView.kind === 'base'
+                    ? '밑판 수정은 전체 설계도를 다시 만들어 적용해요.'
+                    : activeView.kind === 'sheet'
+                      ? '전체 설계도를 다시 만들거나, 레이어를 선택해 해당 부분만 고칠 수 있어요.'
+                      : '왼쪽에서 레이어를 고르면 그 레이어만 고칠 수 있어요. 밑판은 별도로 만들어요.'
               }
             />
           </Panel>
@@ -313,7 +337,7 @@ export default function BlueprintPage() {
         open={confirmOpen}
         busy={pending}
         title="설계도를 확정할까요?"
-        message={`남은 수정 기회 ${Math.max(0, snapshot.quotas.blueprint.limit - snapshot.quotas.blueprint.used)}회가 사라집니다. 확정 후에는 앞 단계로 돌아갈 수 없어요.`}
+        message={`남은 수정 기회 ${Math.max(0, snapshot.quotas.blueprint.limit - snapshot.quotas.blueprint.used)}회가 사라집니다. 확정 후에도 시안과 설계도를 다시 볼 수 있지만, 수정할 수는 없어요.`}
         confirmLabel="확정"
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => void confirm()}

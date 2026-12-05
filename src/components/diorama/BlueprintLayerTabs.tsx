@@ -3,6 +3,8 @@ import SelectionButton from '@/components/common/SelectionButton';
 
 export type BlueprintView =
   | { kind: 'all' }
+  | { kind: 'assembled' }
+  | { kind: 'exploded' }
   | { kind: 'base' }
   | { kind: 'layer'; index: number }
   | { kind: 'sheet'; index: number };
@@ -10,6 +12,8 @@ export type BlueprintView =
 interface BlueprintLayerTabsProps {
   layers: BlueprintLayer[];
   hasBase: boolean;
+  hasAssembled?: boolean;
+  hasExploded?: boolean;
   sheetCount: number;
   view: BlueprintView;
   onSelect: (view: BlueprintView) => void;
@@ -23,6 +27,8 @@ const ROLE_LABEL: Record<BlueprintLayer['role'], string> = {
 export default function BlueprintLayerTabs({
   layers,
   hasBase,
+  hasAssembled = false,
+  hasExploded = false,
   sheetCount,
   view,
   onSelect,
@@ -33,6 +39,22 @@ export default function BlueprintLayerTabs({
         <SelectionButton onClick={() => onSelect({ kind: 'all' })} selected={view.kind === 'all'}>
           전체
         </SelectionButton>
+        {hasAssembled && (
+          <SelectionButton
+            onClick={() => onSelect({ kind: 'assembled' })}
+            selected={view.kind === 'assembled'}
+          >
+            완성 모습
+          </SelectionButton>
+        )}
+        {hasExploded && (
+          <SelectionButton
+            onClick={() => onSelect({ kind: 'exploded' })}
+            selected={view.kind === 'exploded'}
+          >
+            레이어 펼쳐 보기
+          </SelectionButton>
+        )}
         {hasBase && (
           <SelectionButton
             onClick={() => onSelect({ kind: 'base' })}

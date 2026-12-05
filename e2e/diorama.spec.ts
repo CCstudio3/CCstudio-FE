@@ -6,7 +6,8 @@ test('complete mock workflow, navigation persistence, layers and authenticated d
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  await page.getByRole('button', { name: /나만의 노래/ }).click();
+  await page.getByRole('button', { name: '클릭하면 시작' }).click();
+  await page.getByRole('button', { name: /노래 만들기/ }).click();
   await expect(page.getByRole('dialog', { name: '준비 중입니다' })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /종이 디오라마/ }).click();
@@ -35,10 +36,11 @@ test('complete mock workflow, navigation persistence, layers and authenticated d
   await page.reload();
   await expect(page.getByRole('img', { name: '업로드한 사진' })).toBeVisible();
   await expect(portrait).toHaveAttribute('aria-pressed', 'true');
-  await page.getByLabel('꾸미기', { exact: true }).fill('바다 & 모래 <야자수>');
+  await page.getByLabel('시안 꾸미기', { exact: true }).fill('바다 & 모래 <야자수>');
   await page.getByRole('link', { name: '처음 화면' }).click();
+  await page.getByRole('button', { name: '클릭하면 시작' }).click();
   await page.getByRole('button', { name: /종이 디오라마/ }).click();
-  await expect(page.getByLabel('꾸미기', { exact: true })).toHaveValue('바다 & 모래 <야자수>');
+  await expect(page.getByLabel('시안 꾸미기', { exact: true })).toHaveValue('바다 & 모래 <야자수>');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: /시안 만들기/ }).click();
   await expect(portrait).toBeDisabled();
@@ -46,9 +48,14 @@ test('complete mock workflow, navigation persistence, layers and authenticated d
     timeout: 15000,
   });
   await expect(page.getByRole('img', { name: '시안 1', exact: true })).toBeVisible();
+  await expect(page.getByLabel('시안 꾸미기', { exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '구성품·추가·표정', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '분위기', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '옷차림', exact: true })).toBeDisabled();
+  await expect(page.getByLabel('추가 요청', { exact: true })).toBeEnabled();
   await expect(page.getByLabel('현재 시안 정보')).toContainText('지브리풍');
   const disney = page.getByRole('button', { name: /디즈니풍/ });
-  await expect(disney).toContainText('클래식 손그림 2D');
+  await expect(disney).toHaveText('디즈니풍');
   await disney.click();
   await expect(disney).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('현재 시안 정보')).toContainText('지브리풍');
@@ -107,19 +114,36 @@ test('complete mock workflow, navigation persistence, layers and authenticated d
   await page.getByRole('button', { name: '설계도 다운로드', exact: true }).click();
   expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
   await page.getByRole('button', { name: '처음 화면으로', exact: true }).click();
+  await page.getByRole('button', { name: '클릭하면 시작' }).click();
   await page.getByRole('button', { name: /종이 디오라마/ }).click();
-  await expect(page).toHaveURL(/\/diorama\/download$/);
+  await expect(page).toHaveURL(/\/diorama$/);
+  await expect(page.getByRole('button', { name: /시안 만들기/ })).toBeDisabled();
+  await expect(page.getByLabel('추가 요청', { exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: '관리자 호출', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '관리자 호출' })).toContainText(
+    '직원을 호출하였습니다.',
+  );
+  await page.getByRole('button', { name: '확인', exact: true }).click();
+  await page.getByRole('button', { name: '다음: 설계도 보기' }).click();
+  await expect(page).toHaveURL(/\/diorama\/blueprint$/);
+  await expect(page.getByLabel('고치고 싶은 부분')).toBeDisabled();
+  await page.getByRole('button', { name: '다음: 다운로드' }).click();
   await expect(page.getByRole('button', { name: '설계도 다운로드', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: '이전: 설계도 보기' }).click();
+  await page.getByRole('button', { name: '이전: 시안 보기' }).click();
+  await page.getByRole('button', { name: '이전: 프로그램 선택' }).click();
+  await expect(page).toHaveURL(/\/programs$/);
   await page.goto('/diorama');
-  await expect(page).toHaveURL(/\/diorama\/download$/);
+  await expect(page).toHaveURL(/\/diorama$/);
   expect(errors).toEqual([]);
 });
 
 test('guards direct routes and rejects unsupported uploads', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: '클릭하면 시작' }).click();
   await expect(page.getByRole('heading', { name: '무엇을 만들어볼까요?' })).toBeVisible();
   await page.goto('/diorama/blueprint');
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/programs');
   await page.getByRole('button', { name: /종이 디오라마/ }).click();
   await page.getByRole('button', { name: '확인했어요' }).click();
   await page.locator('input[type=file]').setInputFiles({
@@ -133,6 +157,7 @@ test('guards direct routes and rejects unsupported uploads', async ({ page }) =>
 
 test('administrator dialog traps focus, grants quota and resets the session', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: '클릭하면 시작' }).click();
   await page.getByRole('button', { name: '관리자', exact: true }).click();
   const modal = page.getByRole('dialog', { name: '관리자', exact: true });
   await expect(modal).toBeVisible();

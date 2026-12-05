@@ -46,12 +46,12 @@ body,
 }
 
 .program-select-layout {
-  padding-top: clamp(3rem, 11dvh, 8rem);
+  padding-top: calc(clamp(3rem, 11dvh, 8rem) + 1.5rem);
   padding-bottom: clamp(2rem, 5dvh, 4rem);
 }
 
 .program-card {
-  min-height: clamp(16rem, 30dvh, 21rem);
+  aspect-ratio: 4 / 5;
 }
 
 @media (max-width: 1023px) {

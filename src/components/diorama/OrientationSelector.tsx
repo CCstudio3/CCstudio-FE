@@ -28,7 +28,9 @@ export default function OrientationSelector({ value, onChange }: OrientationSele
           세로
         </SelectionButton>
       </div>
-      <p className="mt-2 text-xs text-ink-soft">선택한 방향으로 다음 시안을 만들어요.</p>
+      <p className="mt-2 text-xs text-ink-soft">
+        시안을 가로로 넓게, 또는 세로로 길게 만들 수 있어요.
+      </p>
     </section>
   );
 }

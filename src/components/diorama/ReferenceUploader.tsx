@@ -24,20 +24,21 @@ export default function ReferenceUploader({
     if (!file || uploading) return;
     if (!['image/jpeg', 'image/png'].includes(file.type))
       return toast.error('JPG 또는 PNG 사진만 올릴 수 있어요.');
-    if (!file.size || file.size > 20 * 1024 * 1024)
-      return toast.error('사진은 0바이트보다 크고 20MB 이하여야 해요.');
+    if (!file.size) return toast.error('사진 파일이 비어 있어요. 다른 사진을 골라주세요.');
+    if (file.size > 20 * 1024 * 1024)
+      return toast.error('사진은 20MB까지 올릴 수 있어요. 용량이 더 작은 사진을 골라주세요.');
     onPick(file);
   };
   return (
     <section>
-      <h3 className="text-sm font-bold mb-2">레퍼런스 사진</h3>
+      <h3 className="text-sm font-bold mb-2">사진 올리기</h3>
       {previewUrl ? (
         <div
           className={`relative ${failedPreview === previewUrl ? 'w-full max-w-xs' : 'w-36 h-24'}`}
         >
           {failedPreview === previewUrl ? (
             <div className="rounded-xl border border-line p-3 text-sm text-ink-soft">
-              <p>사진이 등록되어 있어요. 미리보기를 불러올 수 없어요.</p>
+              <p>사진은 저장되어 있지만 화면에 표시하지 못했어요. 다시 불러와주세요.</p>
               <TouchButton
                 variant="secondary"
                 className="mt-2"
@@ -86,7 +87,7 @@ export default function ReferenceUploader({
             htmlFor={inputId}
             className={`w-full min-h-24 rounded-xl border-2 border-dashed grid place-items-center p-3 text-sm text-ink-soft cursor-pointer ${dragging ? 'border-brand bg-brand-soft' : 'border-line'}`}
           >
-            {uploading ? '사진을 확인하고 있어요…' : '사진을 끌어다 놓거나 눌러서 선택'}
+            {uploading ? '사진을 확인하고 있어요…' : '사진을 끌어다 놓거나 여기를 눌러 골라주세요.'}
             <input
               id={inputId}
               type="file"
@@ -101,7 +102,7 @@ export default function ReferenceUploader({
           </label>
         </div>
       )}
-      <p className="mt-2 text-xs text-ink-soft">JPG·PNG, 최대 20MB</p>
+      <p className="mt-2 text-xs text-ink-soft">JPG·PNG 사진을 최대 20MB까지 올릴 수 있어요.</p>
     </section>
   );
 }

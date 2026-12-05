@@ -19,13 +19,10 @@ export default function ArtStyleCards({ options, value, onChange }: ArtStyleCard
             selected={value === option.key}
           >
             {option.title}
-            {option.key === 'disney' && (
-              <span className="block mt-1 text-xs font-normal">클래식 손그림 2D</span>
-            )}
           </SelectionButton>
         ))}
       </div>
-      <p className="mt-2 text-xs text-ink-soft">선택한 그림체로 다음 시안을 만들어요.</p>
+      <p className="mt-2 text-xs text-ink-soft">원하는 그림의 느낌을 골라주세요.</p>
     </section>
   );
 }

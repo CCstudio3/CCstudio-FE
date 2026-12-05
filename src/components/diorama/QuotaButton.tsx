@@ -2,7 +2,7 @@ import TouchButton from '@/components/common/TouchButton';
 import type { Quota } from '@/types/api';
 
 export type DisabledReason =
-  'generating' | 'quota' | 'missingInput' | 'missingDraft' | 'loading' | null;
+  'generating' | 'quota' | 'missingInput' | 'missingDraft' | 'loading' | 'completed' | null;
 
 interface QuotaButtonProps {
   label: string;
@@ -18,6 +18,7 @@ const TOOLTIP: Record<Exclude<DisabledReason, null>, string> = {
   missingInput: '그림체를 먼저 골라주세요.',
   missingDraft: '먼저 시안을 만들어주세요.',
   loading: '잠시만 기다려주세요.',
+  completed: '확정된 작업이에요. 시안과 설계도를 다시 볼 수 있어요.',
 };
 
 /**

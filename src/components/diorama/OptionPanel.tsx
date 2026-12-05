@@ -27,8 +27,9 @@ interface OptionPanelProps {
   layerCounts: LayerCount[];
   referencePreviewUrl: string | null;
   uploading?: boolean;
-  /** 첫 시안이 나오기 전에는 '추가 요청'을 막는다 */
-  extraRequestEnabled: boolean;
+  /** 첫 시안이 완성되면 꾸미기는 잠그고 추가 요청을 연다. */
+  hasDrafts: boolean;
+  readOnly?: boolean;
   onPatch: (patch: Partial<DioramaInput>) => void;
   onPickFile: (file: File) => void;
   onRemoveFile: () => void;
@@ -36,14 +37,15 @@ interface OptionPanelProps {
   onSelectOrientation: (orientation: Orientation) => void;
 }
 
-/** 순수 프레젠테이션. 저장(PUT)은 페이지의 디바운스 훅이 맡는다. */
+/** 입력 저장은 페이지의 디바운스 훅이 맡는다. */
 export default function OptionPanel({
   input,
   artStyles,
   layerCounts,
   referencePreviewUrl,
   uploading,
-  extraRequestEnabled,
+  hasDrafts,
+  readOnly = false,
   onPatch,
   onPickFile,
   onRemoveFile,
@@ -69,23 +71,36 @@ export default function OptionPanel({
       />
 
       <TextField
-        title="꾸미기"
+        title="시안 꾸미기"
         value={input.decoration}
-        placeholder="구성품·분위기·옷차림 등 원하는 모습을 적거나 아래 예시를 눌러보세요"
+        disabled={hasDrafts || readOnly}
+        placeholder="사진 속에 남기고 싶은 것, 원하는 분위기나 옷차림을 자유롭게 적어주세요."
         rows={5}
-        hint="예시를 누르면 문장이 추가돼요. {{중괄호 안}}을 원하는 내용으로 바꿔주세요."
+        hint={
+          readOnly
+            ? '완료한 시안의 꾸미기 내용이에요.'
+            : hasDrafts
+              ? '시안이 완성되었어요. 바꾸고 싶은 부분은 아래 ‘추가 요청’에 적어주세요.'
+              : '아래 버튼을 누르면 프롬프트 예시 문장이 추가돼요. {{ }} 안의 내용은 원하는 모습에 맞게 바꿔주세요.'
+        }
         onChange={(decoration) => onPatch({ decoration })}
       />
-      <div className="flex flex-wrap gap-2 -mt-3" aria-label="꾸미기 예시">
+      <div className="flex flex-wrap gap-2 -mt-3" aria-label="시안 꾸미기 프롬프트 예시">
         {DECORATION_EXAMPLES.map((example) => (
           <button
             type="button"
             key={example.label}
-            className="min-h-11 px-3 rounded-xl border border-line bg-card text-sm text-ink-soft hover:bg-surface-deep transition-colors"
+            disabled={hasDrafts || readOnly}
+            className="min-h-11 px-3 rounded-xl border border-line bg-card text-sm text-ink-soft enabled:hover:bg-surface-deep disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
             onClick={() => {
-              const decoration = [input.decoration, example.text].filter(Boolean).join('\n');
+              if (hasDrafts || readOnly) return;
+              const decoration = [input.decoration, `프롬프트 예시: ${example.text}`]
+                .filter(Boolean)
+                .join('\n');
               if (decoration.length > 300) {
-                toast.info('예시를 추가하면 300자를 넘어요. 입력 내용을 줄인 뒤 다시 눌러주세요.');
+                toast.info(
+                  '300자까지 적을 수 있어요. 내용을 조금 줄이면 예시 문장을 넣을 수 있어요.',
+                );
                 return;
               }
               onPatch({ decoration });
@@ -105,11 +120,20 @@ export default function OptionPanel({
       <TextField
         title="추가 요청"
         value={input.extraRequest}
-        disabled={!extraRequestEnabled}
+        disabled={!hasDrafts || readOnly}
         placeholder={
-          extraRequestEnabled
-            ? '고치고 싶은 부분을 적어주세요'
-            : '먼저 시안을 만든 뒤 수정할 수 있어요'
+          readOnly
+            ? '완료한 시안의 추가 요청 내용이에요.'
+            : hasDrafts
+              ? '시안에서 바꾸고 싶은 부분을 적어주세요. 예: 고양이를 조금 더 작게 해주세요.'
+              : '시안이 완성되면 이곳에서 원하는 부분을 바꿔볼 수 있어요.'
+        }
+        hint={
+          readOnly
+            ? '확정된 작업이에요. 위쪽 버튼으로 시안과 설계도를 다시 보거나 다운로드할 수 있어요.'
+            : hasDrafts
+              ? '지금 보고 있는 시안을 바탕으로 수정해드려요. 내용을 적고 ‘시안 만들기’를 눌러주세요.'
+              : undefined
         }
         onChange={(extraRequest) => onPatch({ extraRequest })}
       />

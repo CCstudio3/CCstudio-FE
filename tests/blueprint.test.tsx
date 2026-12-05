@@ -50,6 +50,8 @@ const blueprint: Blueprint = {
   no: 1,
   layerCount: 3,
   previewUrl: '/source.png',
+  assembledPreviewUrl: '/assembled.svg',
+  explodedPreviewUrl: '/exploded.svg',
   supports: 2,
   sheetCount: 2,
   base: {
@@ -168,6 +170,8 @@ it('handles old responses without a base, print sheets or recorded art style', a
   const legacy = structuredClone(blueprint);
   delete legacy.base;
   delete legacy.sheetPreviewUrls;
+  delete legacy.assembledPreviewUrl;
+  delete legacy.explodedPreviewUrl;
   vi.mocked(diorama.listBlueprints).mockResolvedValue([legacy]);
   useSessionStore.setState({ snapshot: { ...snapshot, drafts: [{ ...draft, artStyle: null }] } });
   renderPage();
@@ -175,6 +179,8 @@ it('handles old responses without a base, print sheets or recorded art style', a
   expect(screen.getByLabelText('설계도 기준 시안 정보').textContent).toContain('그림체 정보 없음');
   expect(screen.queryByRole('button', { name: '밑판' })).toBeNull();
   expect(screen.queryByRole('button', { name: '도면 1' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '완성 모습' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '레이어 펼쳐 보기' })).toBeNull();
 });
 
 it('shows each draft art style from its response and tolerates older null values', () => {
@@ -195,6 +201,21 @@ it('keeps the return button available while the blueprint list is stalled', () =
   vi.mocked(diorama.listBlueprints).mockImplementation(() => new Promise<Blueprint[]>(() => {}));
   renderPage();
   expect(
-    screen.getByRole('button', { name: '시안으로 돌아가기' }).getAttribute('disabled'),
+    screen.getByRole('button', { name: '이전: 시안 보기' }).getAttribute('disabled'),
   ).toBeNull();
+});
+
+it('shows actual-piece assembly and exploded views while keeping all as the source draft', async () => {
+  renderPage();
+  await screen.findByRole('img', { name: '설계도 기준 시안' });
+  fireEvent.click(screen.getByRole('button', { name: '완성 모습' }));
+  expect(screen.getByRole('img', { name: '완성 모습' }).getAttribute('src')).toBe('/assembled.svg');
+  fireEvent.click(screen.getByRole('button', { name: '레이어 펼쳐 보기' }));
+  expect(screen.getByRole('img', { name: '레이어 펼쳐 보기' }).getAttribute('src')).toBe(
+    '/exploded.svg',
+  );
+  fireEvent.click(screen.getByRole('button', { name: '전체' }));
+  expect(screen.getByRole('img', { name: '설계도 기준 시안' }).getAttribute('src')).toBe(
+    '/source.png',
+  );
 });

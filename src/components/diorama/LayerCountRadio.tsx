@@ -27,7 +27,9 @@ export default function LayerCountRadio({
           </SelectionButton>
         ))}
       </div>
-      <p className="mt-2 text-xs text-ink-soft">서 있는 레이어 수예요. 밑판은 별도로 만들어요.</p>
+      <p className="mt-2 text-xs text-ink-soft">
+        겹쳐 세울 그림의 개수예요. 밑판은 따로 만들어드려요.
+      </p>
     </section>
   );
 }

@@ -20,9 +20,9 @@ export default function AppHeader({ title, right }: AppHeaderProps) {
   return (
     <header className="shrink-0 border-b border-line">
       <Container size="wide" className="h-[72px] flex items-center justify-between">
-        <div className="flex items-center gap-3">
+        <div className="min-w-0 flex items-center gap-3">
           <Link
-            to={ROUTES.programSelect}
+            to={ROUTES.start}
             aria-label="처음 화면"
             aria-disabled={pending}
             onClick={(event) => {
@@ -36,18 +36,20 @@ export default function AppHeader({ title, right }: AppHeaderProps) {
                 return;
               event.preventDefault();
               void run(async () => {
-                await useSessionStore.getState().saveInput();
-                navigate(ROUTES.programSelect);
+                const store = useSessionStore.getState();
+                if (!['finalizing', 'done'].includes(store.snapshot?.state ?? ''))
+                  await store.saveInput();
+                navigate(ROUTES.start);
               });
             }}
             className="flex items-center h-14 px-2 -mx-2 rounded-xl active:bg-brand-soft"
           >
-            <BrandLogo className="h-11 w-[213px] sm:h-12 sm:w-[232px]" />
+            <BrandLogo className="h-9 w-[174px] sm:h-12 sm:w-[232px]" />
           </Link>
           {title && (
             <>
-              <span className="text-line text-xl">/</span>
-              <span className="text-base text-ink-soft">{title}</span>
+              <span className="hidden md:inline text-line text-xl">/</span>
+              <span className="hidden md:inline text-base text-ink-soft">{title}</span>
             </>
           )}
         </div>

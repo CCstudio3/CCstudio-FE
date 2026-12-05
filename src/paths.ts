@@ -1,5 +1,6 @@
 export const ROUTES = {
-  programSelect: '/',
+  start: '/',
+  programSelect: '/programs',
   main: '/diorama',
   blueprint: '/diorama/blueprint',
   download: '/diorama/download',
