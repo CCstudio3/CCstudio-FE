@@ -1,6 +1,9 @@
 import type {
   Asset,
   Blueprint,
+  BlueprintBase,
+  BlueprintLayer,
+  BlueprintPart,
   DioramaInput,
   Draft,
   Job,
@@ -51,7 +54,34 @@ const empty = (): MockDb => ({
 function load(): MockDb {
   try {
     // 예전 버전으로 저장된 DB에도 새 필드가 생기도록 기본값과 합친다.
-    return { ...empty(), ...(JSON.parse(localStorage.getItem(DB_KEY) ?? 'null') ?? {}) };
+    const stored: MockDb = {
+      ...empty(),
+      ...(JSON.parse(localStorage.getItem(DB_KEY) ?? 'null') ?? {}),
+    };
+    for (const session of Object.values(stored.sessions)) {
+      session.input.orientation ??= 'landscape';
+      for (const draft of session.drafts) {
+        draft.orientation ??= 'landscape';
+        draft.artStyle ??= null;
+      }
+      for (const bp of session.blueprints) {
+        bp.draftId ??= stored.blueprintSource[bp.blueprintId]?.split(':')[0] ?? '';
+        const parts: BlueprintPart[] = bp.layers;
+        const base = parts.find((part): part is BlueprintBase => part.role === 'base');
+        if (base) {
+          bp.base = { ...base, index: -1 };
+          bp.layers = parts
+            .filter((part): part is BlueprintLayer => part.role !== 'base')
+            .map((part, index) => ({ ...part, index }));
+          bp.layerCount = bp.layers.length;
+          stored.blueprintSource[bp.blueprintId] = `${bp.draftId ?? ''}:${bp.layerCount}`;
+        }
+        const draft = session.drafts.find((item) => item.draftId === bp.draftId);
+        if (draft) bp.previewUrl = draft.signedUrl;
+      }
+    }
+    for (const job of Object.values(stored.jobs)) job.input.orientation ??= 'landscape';
+    return stored;
   } catch {
     return empty();
   }
@@ -146,6 +176,7 @@ export function createSessionRecord(): MockSession {
       decoration: '',
       extraRequest: '',
       layerCount: 3,
+      orientation: 'landscape',
     },
     drafts: [],
     blueprints: [],
@@ -160,9 +191,8 @@ export function createSessionRecord(): MockSession {
   장면은 4:3 으로 약 162.67 x 122mm, 밑판은 21:9 로 약 162.67 x 69.71mm.
   지지대는 높이 60mm 를 넘는 조각에만 붙는다.
 */
-const SCENE_WIDTH_MM = 162.67;
 const SCENE_HEIGHT_MM = 122;
-const BASE_HEIGHT_MM = 69.71;
+const SCENE_WIDTH_MM = (SCENE_HEIGHT_MM * 4) / 3;
 const SUPPORT_MIN_HEIGHT_MM = 60;
 
 const DURATION: Record<JobKind, number> = { draft: 7000, blueprint: 9000, final: 3000 };
@@ -174,6 +204,13 @@ export function createJob(
   editText = '',
   blueprintId?: string,
 ): MockJob {
+  const selected = s.drafts.find((draft) => draft.selected);
+  const input = structuredClone(s.input);
+  if (kind === 'blueprint') {
+    input.orientation = selected?.orientation ?? 'landscape';
+    input.artStyle =
+      ART_STYLES.find((style) => style.key === selected?.artStyle)?.key ?? input.artStyle;
+  }
   const job: MockJob = {
     jobId: nextId('job'),
     kind,
@@ -185,12 +222,12 @@ export function createJob(
     sessionId: s.sessionId,
     startedAt: Date.now(),
     durationMs: DURATION[kind],
-    input: structuredClone(s.input),
+    input,
     hash,
     targetLayer,
     editText,
     blueprintId,
-    draftId: s.drafts.find((draft) => draft.selected)?.draftId,
+    draftId: selected?.draftId,
   };
   db.jobs[job.jobId] = job;
   s.activeJobId = job.jobId;
@@ -219,14 +256,18 @@ export function tickJob(job: MockJob) {
         label: `시안 ${no}`,
         sub: job.input.decoration || '꾸미기 입력 없음',
         bg: STYLE_SWATCH[job.input.artStyle ?? 'ghibli'],
+        width: job.input.orientation === 'portrait' ? 630 : 840,
+        height: job.input.orientation === 'portrait' ? 840 : 630,
       }),
       thumbUrl: placeholderImage({
         label: `${no}`,
         bg: STYLE_SWATCH[job.input.artStyle ?? 'ghibli'],
-        width: 200,
-        height: 140,
+        width: job.input.orientation === 'portrait' ? 150 : 200,
+        height: job.input.orientation === 'portrait' ? 200 : 150,
       }),
       selected: no === 1,
+      artStyle: job.input.artStyle,
+      orientation: job.input.orientation,
     };
     s.drafts.push(draft);
     job.result = draft;
@@ -234,20 +275,18 @@ export function tickJob(job: MockJob) {
   } else if (job.kind === 'blueprint') {
     const no = s.blueprints.length + 1;
     const previous = s.blueprints.find((bp) => bp.blueprintId === job.sourceBlueprintId);
+    const source = s.drafts.find((draft) => draft.draftId === job.draftId)!;
+    const sceneWidth =
+      source.orientation === 'portrait' ? (SCENE_HEIGHT_MM * 3) / 4 : SCENE_WIDTH_MM;
     const layers = Array.from({ length: job.input.layerCount }, (_, index) => {
       const old = previous?.layers[index];
       if (old && job.targetLayer !== null && index !== job.targetLayer) return structuredClone(old);
-      const role =
-        index === 0
-          ? ('base' as const)
-          : index === job.input.layerCount - 1
-            ? ('back' as const)
-            : ('mid' as const);
-      const heightMm = role === 'base' ? BASE_HEIGHT_MM : SCENE_HEIGHT_MM;
+      const role = index === job.input.layerCount - 1 ? ('back' as const) : ('mid' as const);
+      const heightMm = SCENE_HEIGHT_MM;
       return {
         index,
         role,
-        widthMm: SCENE_WIDTH_MM,
+        widthMm: sceneWidth,
         heightMm,
         needsSupport: role === 'mid' && heightMm > SUPPORT_MIN_HEIGHT_MM,
         hasWings: role === 'back',
@@ -256,21 +295,47 @@ export function tickJob(job: MockJob) {
           label: `${index + 1}번 레이어`,
           sub: job.editText || `설계도 ${no}`,
           bg: STYLE_SWATCH[job.input.artStyle ?? 'ghibli'],
+          width: source.orientation === 'portrait' ? 630 : 840,
+          height: source.orientation === 'portrait' ? 840 : 630,
         }),
       };
     });
+    const base: BlueprintBase =
+      previous?.base && job.targetLayer !== null
+        ? structuredClone(previous.base)
+        : {
+            index: -1,
+            role: 'base',
+            widthMm: sceneWidth,
+            heightMm: (sceneWidth * 9) / 21,
+            needsSupport: false,
+            hasWings: false,
+            warnings: [],
+            imageUrl: placeholderImage({
+              label: '밑판',
+              bg: STYLE_SWATCH[job.input.artStyle ?? 'ghibli'],
+            }),
+          };
+    const sheetCount = layers.length >= 5 ? 4 : 3;
     const bp: Blueprint = {
       blueprintId: nextId('bp'),
+      draftId: source.draftId,
       no,
       layerCount: layers.length,
-      previewUrl: placeholderImage({
-        label: `설계도 ${no}`,
-        sub: `${layers.length}단 구성`,
-        bg: '#f1ecf7',
-      }),
+      previewUrl: source.signedUrl,
       layers,
+      base,
+      sheetPreviewUrls: Array.from({ length: sheetCount }, (_, index) =>
+        placeholderImage({
+          label: `예시 인쇄 도면 ${index + 1}`,
+          sub: '접착면 · 날개 · 지지대',
+          bg: '#ffffff',
+          width: 595,
+          height: 842,
+        }),
+      ),
       supports: layers.filter((layer) => layer.needsSupport).length,
-      sheetCount: layers.length >= 5 ? 4 : 3,
+      sheetCount,
     };
     s.blueprints.push(bp);
     s.state = 'blueprinting';

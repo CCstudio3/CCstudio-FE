@@ -732,6 +732,89 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Bad Gateway
+  /api/v1/sessions/{sid}/diorama/orientation:
+    patch:
+      tags:
+      - sessions
+      summary: Select Orientation
+      description: 다음 시안의 가로형·세로형을 선택한다. 사진과 기존 시안은 회전하지 않는다.
+      operationId: select_orientation_api_v1_sessions__sid__diorama_orientation_patch
+      parameters:
+      - name: sid
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Sid
+      - name: X-Session-Id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Session-Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrientationRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrientationRequest'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Bad Request
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unauthorized
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Conflict
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '500':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Internal Server Error
+        '501':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Not Implemented
+        '502':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Bad Gateway
   /api/v1/sessions/{sid}/diorama/drafts:
     post:
       tags:
@@ -771,6 +854,7 @@ paths:
                 decoration: ''
                 extraRequest: ''
                 layerCount: 3
+                orientation: landscape
                 includeExtraRequest: false
       responses:
         '202':
@@ -2002,6 +2086,9 @@ components:
         blueprintId:
           type: string
           title: Blueprintid
+        draftId:
+          type: string
+          title: Draftid
         'no':
           type: integer
           title: 'No'
@@ -2016,6 +2103,7 @@ components:
       type: object
       required:
       - blueprintId
+      - draftId
       - 'no'
       - previewUrl
       title: BlueprintItem
@@ -2024,12 +2112,16 @@ components:
         blueprintId:
           type: string
           title: Blueprintid
+        draftId:
+          type: string
+          title: Draftid
         'no':
           type: integer
           title: 'No'
         layerCount:
           type: integer
           title: Layercount
+          description: 밑판을 제외한 중간 레이어와 맨 뒤판의 개수
         previewUrl:
           type: string
           title: Previewurl
@@ -2038,6 +2130,17 @@ components:
             $ref: '#/components/schemas/LayerSpec'
           type: array
           title: Layers
+        base:
+          anyOf:
+          - $ref: '#/components/schemas/LayerSpec'
+          - type: 'null'
+          description: 레이어 수에 포함되지 않는 별도 밑판
+        sheetPreviewUrls:
+          items:
+            type: string
+          type: array
+          title: Sheetpreviewurls
+          description: 접착면·날개·지지대·재단선을 포함한 A4별 SVG 도면 URL
         supports:
           type: integer
           title: Supports
@@ -2047,6 +2150,7 @@ components:
       type: object
       required:
       - blueprintId
+      - draftId
       - 'no'
       - layerCount
       - previewUrl
@@ -2095,6 +2199,13 @@ components:
           - 5
           title: Layercount
           default: 3
+        orientation:
+          type: string
+          enum:
+          - landscape
+          - portrait
+          title: Orientation
+          default: landscape
       type: object
       title: DioramaInputSchema
     DioramaOptions:
@@ -2144,6 +2255,13 @@ components:
           - 5
           title: Layercount
           default: 3
+        orientation:
+          type: string
+          enum:
+          - landscape
+          - portrait
+          title: Orientation
+          default: landscape
         includeExtraRequest:
           type: boolean
           title: Includeextrarequest
@@ -2196,6 +2314,19 @@ components:
           type: boolean
           title: Selected
           default: false
+        artStyle:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Artstyle
+          description: 이 시안 생성 시의 그림체. 기존 시안은 null
+        orientation:
+          type: string
+          enum:
+          - landscape
+          - portrait
+          title: Orientation
+          default: landscape
       type: object
       required:
       - draftId
@@ -2355,6 +2486,7 @@ components:
         index:
           type: integer
           title: Index
+          description: 서 있는 레이어는 0부터, 별도 밑판은 -1
         role:
           type: string
           title: Role
@@ -2405,6 +2537,18 @@ components:
       - title
       - body
       title: Notice
+    OrientationRequest:
+      properties:
+        orientation:
+          type: string
+          enum:
+          - landscape
+          - portrait
+          title: Orientation
+      type: object
+      required:
+      - orientation
+      title: OrientationRequest
     ProgramItem:
       properties:
         key:

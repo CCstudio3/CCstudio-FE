@@ -70,10 +70,7 @@ function toApiError(error: unknown): ApiError {
 
   const body = axiosError.response.data?.error;
   const code: ErrorCode = isErrorCode(body?.code) ? body.code : 'UNKNOWN';
-  const message =
-    code === 'UPSTREAM_FAILED'
-      ? ERROR_FALLBACK_MESSAGE.UPSTREAM_FAILED
-      : body?.message || ERROR_FALLBACK_MESSAGE[code];
+  const message = body?.message || ERROR_FALLBACK_MESSAGE[code];
   return new ApiError(code, message, axiosError.response.status, body?.detail);
 }
 

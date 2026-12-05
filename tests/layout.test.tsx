@@ -10,6 +10,7 @@ import { ApiError, setSessionId } from '@/api/client';
 import * as sessions from '@/api/sessions';
 import { getJob } from '@/api/jobs';
 import type { SessionSnapshot } from '@/types/api';
+import { useToastStore } from '@/store/toast';
 
 vi.mock('@/api/sessions', () => ({
   getSession: vi.fn(),
@@ -28,6 +29,7 @@ const snapshot: SessionSnapshot = {
     decoration: '',
     extraRequest: '',
     layerCount: 3,
+    orientation: 'landscape',
   },
   drafts: [],
   blueprints: [],
@@ -36,6 +38,7 @@ const snapshot: SessionSnapshot = {
 };
 beforeEach(() => {
   vi.resetAllMocks();
+  useToastStore.setState({ toasts: [] });
   localStorage.clear();
   setSessionId(snapshot.sessionId);
   useSessionStore.setState(useSessionStore.getInitialState(), true);
@@ -158,4 +161,23 @@ it('keeps a valid session when only its polled job is missing', async () => {
   expect(useSessionStore.getState().snapshot?.sessionId).toBe(snapshot.sessionId);
   expect(useSessionStore.getState().snapshot?.activeJobId).toBeNull();
   expect(useSessionStore.getState().bootError).toBeNull();
+});
+
+it('displays the actual job failure message before refreshing the recovered session', async () => {
+  const message = '2번 레이어에 사람이 누락됐어요. 기회는 차감되지 않았어요.';
+  useSessionStore.setState({ snapshot: { ...snapshot, activeJobId: 'failed-job' } });
+  vi.mocked(getJob).mockResolvedValue({
+    jobId: 'failed-job',
+    status: 'failed',
+    progress: 55,
+    queuePosition: 0,
+    result: null,
+    error: { code: 'UPSTREAM_FAILED', message },
+  });
+  const router = createMemoryRouter([
+    { element: <AppLayout />, children: [{ path: '/', element: <p>session loaded</p> }] },
+  ]);
+  render(<RouterProvider router={router} />);
+  expect(await screen.findByRole('status')).toHaveProperty('textContent', message);
+  expect(useSessionStore.getState().snapshot?.activeJobId).toBeNull();
 });

@@ -2,6 +2,7 @@ import Skeleton from '@/components/common/Skeleton';
 import TouchButton from '@/components/common/TouchButton';
 import { useState } from 'react';
 import type { Draft } from '@/types/api';
+import { artStyleLabel } from './artStyles';
 
 interface PreviewCarouselProps {
   drafts: Draft[];
@@ -49,6 +50,9 @@ export default function PreviewCarousel({
 
   return (
     <>
+      <p aria-label="현재 시안 정보" className="shrink-0 mb-3 text-sm text-ink-soft">
+        시안 {current.no} · {artStyleLabel(current.artStyle)}
+      </p>
       <div className="relative flex-1 min-h-0">
         {failedUrl === current.signedUrl ? (
           <div className="h-full grid place-content-center gap-3 text-center text-ink-soft">

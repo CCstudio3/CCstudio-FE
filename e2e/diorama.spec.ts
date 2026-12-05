@@ -16,32 +16,75 @@ test('complete mock workflow, navigation persistence, layers and authenticated d
     name: 'reference.png',
     mimeType: 'image/png',
     buffer: Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7WQAAAAASUVORK5CYII=',
+      'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAMCAIAAADQ/GvKAAAAFUlEQVR4nGM8sSCFARtgwirKMJIlACc2AeTKQuPRAAAAAElFTkSuQmCC',
       'base64',
     ),
   });
   await expect(page.getByRole('img', { name: '업로드한 사진' })).toBeVisible();
   await expect(page.getByRole('button', { name: /임시 최종본 만들기/ })).toBeEnabled();
+  const portrait = page.getByRole('button', { name: '세로', exact: true });
+  const landscape = page.getByRole('button', { name: '가로', exact: true });
+  await expect(portrait).toHaveAttribute('aria-pressed', 'true');
+  await landscape.click();
+  await expect(landscape).toHaveAttribute('aria-pressed', 'true');
+  await portrait.click();
+  await expect(portrait).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => {
     localStorage.removeItem('ccstudio.reference');
   });
   await page.reload();
   await expect(page.getByRole('img', { name: '업로드한 사진' })).toBeVisible();
+  await expect(portrait).toHaveAttribute('aria-pressed', 'true');
   await page.getByLabel('꾸미기', { exact: true }).fill('바다 & 모래 <야자수>');
   await page.getByRole('link', { name: '처음 화면' }).click();
   await page.getByRole('button', { name: /종이 디오라마/ }).click();
   await expect(page.getByLabel('꾸미기', { exact: true })).toHaveValue('바다 & 모래 <야자수>');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: /임시 최종본 만들기/ }).click();
+  await expect(portrait).toBeDisabled();
   await expect(page.getByRole('button', { name: /최종 설계도 생성/ })).toBeEnabled({
     timeout: 15000,
   });
   await expect(page.getByRole('img', { name: '시안 1', exact: true })).toBeVisible();
+  await expect(page.getByLabel('현재 시안 정보')).toContainText('지브리풍');
+  const disney = page.getByRole('button', { name: /디즈니풍/ });
+  await expect(disney).toContainText('클래식 손그림 2D');
+  await disney.click();
+  await expect(disney).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('현재 시안 정보')).toContainText('지브리풍');
+  const sourceDraft = await page
+    .getByRole('img', { name: '시안 1', exact: true })
+    .getAttribute('src');
   await page.getByRole('button', { name: /최종 설계도 생성/ }).click();
   await page.getByRole('button', { name: '계속하기' }).click();
   await expect(page.getByRole('button', { name: '2번 · 중간' })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('button', { name: '전체', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByRole('img', { name: '설계도 기준 시안', exact: true })).toHaveAttribute(
+    'src',
+    sourceDraft!,
+  );
+  await expect(page.getByLabel('설계도 기준 시안 정보')).toContainText('지브리풍');
+  await expect(page.getByText(/서 있는 레이어 3개 \+ 밑판 1개/)).toBeVisible();
+  await page.getByRole('button', { name: '밑판', exact: true }).click();
+  await expect(page.getByRole('img', { name: '밑판', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /전체 설계도 다시 생성/ })).toBeVisible();
+  await page.getByRole('button', { name: '도면 1', exact: true }).click();
+  const sheet = page.getByRole('img', { name: '인쇄 도면 1', exact: true });
+  await expect(sheet).toBeVisible();
+  await expect
+    .poll(() => sheet.evaluate((img: HTMLImageElement) => img.naturalHeight > img.naturalWidth))
+    .toBe(true);
   await page.getByRole('button', { name: '2번 · 중간' }).click();
   await expect(page.getByRole('img', { name: '2번 레이어', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '전체', exact: true }).click();
+  await expect(page.getByRole('img', { name: '설계도 기준 시안', exact: true })).toHaveAttribute(
+    'src',
+    sourceDraft!,
+  );
+  await page.getByRole('button', { name: '2번 · 중간' }).click();
   await expect(page.getByText('지지대가 필요해요', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: '3번 · 뒷판' }).click();
   await expect(page.getByText('양옆 날개를 접어서 세워요', { exact: false })).toBeVisible();
